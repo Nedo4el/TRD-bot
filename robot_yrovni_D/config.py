@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from core.config import load_bot_env
 
@@ -79,6 +79,21 @@ def _env_overrides(name: str) -> dict[str, dict[str, float]]:
         if clean:
             result[str(symbol).upper()] = clean
     return result
+
+
+def _default_bot_log_file() -> str:
+    """Лог процесса; per-symbol процесс пишет в свой файл.
+
+    Несколько процессов на одной машине не должны делить один
+    ``RotatingFileHandler``: на Windows ротация из двух процессов даёт
+    ``PermissionError`` (WinError 32) и глушит лог.
+    """
+    raw = os.getenv("BOT_LOG_FILE", "logs/robot_yrovni_D.log").strip()
+    symbol = os.getenv("SYMBOL", "").strip().upper()
+    path = Path(raw)
+    if symbol and not path.stem.endswith(f"_{symbol}"):
+        path = path.with_name(f"{path.stem}_{symbol}{path.suffix}")
+    return str(path)
 
 
 class LevelConfig(BaseModel):
@@ -242,6 +257,13 @@ class LevelConfig(BaseModel):
             "data/robot_yrovni_D_state.json",
         ),
     )
+    # Счётчики суток (DAILY_SUMMARY) — переживают рестарт процесса.
+    daily_stats_file: str = Field(
+        default_factory=lambda: os.getenv(
+            "DAILY_STATS_FILE",
+            "data/robot_yrovni_D_daily.json",
+        ),
+    )
     order_link_prefix: str = Field(
         default_factory=lambda: os.getenv("ORDER_LINK_ID_PREFIX", "zk-"),
     )
@@ -249,9 +271,18 @@ class LevelConfig(BaseModel):
         default_factory=lambda: _env_overrides("SYMBOL_OVERRIDES"),
     )
     log_level: str = Field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO"))
-    bot_log_file: str = Field(
-        default_factory=lambda: os.getenv("BOT_LOG_FILE", "logs/robot_yrovni_D.log"),
-    )
+    bot_log_file: str = Field(default_factory=_default_bot_log_file)
+
+    @model_validator(mode="after")
+    def _per_symbol_log_file(self) -> LevelConfig:
+        """Per-symbol процесс без явного BOT_LOG_FILE пишет в свой файл."""
+        if "BOT_LOG_FILE" not in os.environ and self.symbol:
+            path = Path(self.bot_log_file)
+            if not path.stem.endswith(f"_{self.symbol}"):
+                self.bot_log_file = str(
+                    path.with_name(f"{path.stem}_{self.symbol}{path.suffix}")
+                )
+        return self
 
     # ------------------------------ проверки ------------------------------
 

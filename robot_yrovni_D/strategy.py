@@ -12,6 +12,7 @@ JSONL-журнал (:class:`robot_yrovni_D.json_log.JsonlLogger`).
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import time
@@ -22,9 +23,10 @@ from pathlib import Path
 from typing import Any
 
 from core.logger import get_logger
+from dashboard.trade_store import TradeStore
 from robot_yrovni_D.broker import Broker, OpenOrder
 from robot_yrovni_D.config import LevelConfig
-from robot_yrovni_D.json_log import JsonlLogger
+from robot_yrovni_D.json_log import JsonlLogger, utc_iso
 from robot_yrovni_D.signals import PocSignal
 from robot_yrovni_D.state import StateStore
 
@@ -32,6 +34,7 @@ logger = get_logger(__name__)
 
 EPS = 1e-12
 LINK_ID_MAX = 36
+ROBOT_NAME = "robot_yrovni_D"
 _LINK_ID_BAD = re.compile(r"[^A-Za-z0-9._-]")
 
 
@@ -262,6 +265,53 @@ class DailyStats:
             "max_drawdown_pct": round(self.max_drawdown_pct, 4),
         }
 
+    def to_dict(self) -> dict[str, Any]:
+        """Полный снимок счётчиков для файла (без округлений)."""
+        return {
+            "day": self.day,
+            "signals_received": self.signals_received,
+            "signals_skipped": self.signals_skipped,
+            "positions_opened": self.positions_opened,
+            "positions_closed": self.positions_closed,
+            "wins": self.wins,
+            "losses": self.losses,
+            "total_pnl_usd": self.total_pnl_usd,
+            "total_pnl_pct": self.total_pnl_pct,
+            "hold_sec_total": self.hold_sec_total,
+            "peak_pnl_usd": self.peak_pnl_usd,
+            "max_drawdown_pct": self.max_drawdown_pct,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: Any) -> DailyStats:
+        """Счётчики из файла; битые значения и чужие ключи игнорируются."""
+        stats = cls()
+        if not isinstance(raw, dict):
+            return stats
+        stats.day = str(raw.get("day") or "")
+        for name in (
+            "signals_received",
+            "signals_skipped",
+            "positions_opened",
+            "positions_closed",
+            "wins",
+            "losses",
+        ):
+            value = raw.get(name)
+            if isinstance(value, int) and not isinstance(value, bool):
+                setattr(stats, name, value)
+        for name in (
+            "total_pnl_usd",
+            "total_pnl_pct",
+            "hold_sec_total",
+            "peak_pnl_usd",
+            "max_drawdown_pct",
+        ):
+            value = raw.get(name)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                setattr(stats, name, float(value))
+        return stats
+
 
 def _opt_float(value: Any) -> float | None:
     """Число из JSON или None (0 и мусор — «уровня нет»)."""
@@ -431,16 +481,20 @@ class LevelStrategy:
         *,
         clock: Callable[[], float] = time.time,
         state: StateStore | None = None,
+        daily_file: Path | None = None,
+        trades: TradeStore | None = None,
     ) -> None:
         self._config = config
         self._broker = broker
         self._log = log
         self._clock = clock
         self._state = state
+        self._daily_file = daily_file
+        self._trades = trades if trades is not None else TradeStore()
         self._positions: dict[str, PositionState] = {}
         self._last_exit_ts: dict[str, float] = {}
         self._blocked: dict[str, str] = {}
-        self._stats = DailyStats(day=self._day(self._clock()))
+        self._stats = self._load_daily() or DailyStats(day=self._day(self._clock()))
 
     # ------------------------------------------------------------- доступ ---
 
@@ -467,6 +521,7 @@ class LevelStrategy:
         now = self._clock()
         self._reset_daily(now)
         self._stats.signals_received += 1
+        self._save_daily()
         self._log.log(
             "SIGNAL_RECEIVED",
             symbol=signal.symbol,
@@ -480,6 +535,7 @@ class LevelStrategy:
         reason, extra = await self._skip_reason(signal, cfg, now)
         if reason is not None:
             self._stats.signals_skipped += 1
+            self._save_daily()
             self._log.log(
                 "SIGNAL_SKIPPED",
                 symbol=signal.symbol,
@@ -544,6 +600,7 @@ class LevelStrategy:
 
         if not orders:
             self._stats.signals_skipped += 1
+            self._save_daily()
             self._log.log(
                 "SIGNAL_SKIPPED",
                 symbol=signal.symbol,
@@ -1107,6 +1164,39 @@ class LevelStrategy:
             pnl_usd=round(pnl_usd, 6),
             hold_sec=round(hold_sec, 1),
         )
+        self._record_trade(position, pnl_usd, reason)
+        self._save_daily()
+
+    def _record_trade(
+        self,
+        position: PositionState,
+        pnl_usd: float,
+        reason: str,
+    ) -> None:
+        """Записать закрытую сделку в статистику дашборда.
+
+        DRY_RUN-сделки, пустые входы и ошибки записи не должны ронять
+        торговлю: статистика — по реальным исполнениям только.
+        """
+        if (
+            self._config.dry_run
+            or position.qty <= EPS
+            or position.avg_entry <= 0
+        ):
+            return
+        try:
+            self._trades.add_closed(
+                robot=ROBOT_NAME,
+                symbol=position.symbol,
+                side=position.side,
+                entry_price=position.avg_entry,
+                qty=position.qty,
+                pnl=pnl_usd,
+                exit_reason=reason,
+                closed_at=utc_iso(self._clock()),
+            )
+        except Exception as exc:  # noqa: BLE001 - статистика не ломает торговлю
+            logger.warning("trade record: %s", exc)
 
     async def cancel_all(self, position: PositionState, reason: str) -> list[str]:
         """Снять лимитки, стоп и тейк сделки (например, по distance/TTL)."""
@@ -1300,20 +1390,65 @@ class LevelStrategy:
 
     def maybe_daily_summary(self) -> dict[str, Any] | None:
         """Раз в сутки (UTC) записать DAILY_SUMMARY и обнулить счётчики."""
-        now = self._clock()
-        day = self._day(now)
+        day = self._day(self._clock())
         if day == self._stats.day:
             return None
-        summary = self._stats.summary()
+        return self._close_day(day)
+
+    def emit_pending_daily_summary(self) -> dict[str, Any] | None:
+        """Записать DAILY_SUMMARY за прошлые сутки после рестарта.
+
+        Счётчики восстанавливаются из файла, поэтому сводка за день,
+        в который процесс останавливали, не теряется.
+        """
+        day = self._day(self._clock())
+        if day == self._stats.day:
+            return None
+        return self._close_day(day)
+
+    def _close_day(self, day: str) -> dict[str, Any] | None:
+        """Закрыть сутки: сводка в журнал, счётчики сброшены и сохранены."""
+        stats = self._stats
+        summary: dict[str, Any] | None = None
+        if stats.positions_closed or stats.signals_received:
+            summary = stats.summary()
+            summary["day"] = stats.day
+            self._log.log("DAILY_SUMMARY", **summary)
         self._stats = DailyStats(day=day)
-        self._log.log("DAILY_SUMMARY", **summary)
+        self._save_daily()
         return summary
 
     def _reset_daily(self, now: float) -> None:
-        """Сбросить счётчики при смене суток без записи в журнал."""
+        """Смена суток в обработке сигнала: сводка тоже пишется."""
         day = self._day(now)
         if day != self._stats.day:
-            self._stats = DailyStats(day=day)
+            self._close_day(day)
+
+    def _load_daily(self) -> DailyStats | None:
+        """Счётчики прошлого запуска (None — файла нет или он битый)."""
+        if self._daily_file is None:
+            return None
+        try:
+            raw = json.loads(self._daily_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        stats = DailyStats.from_dict(raw)
+        return stats if stats.day else None
+
+    def _save_daily(self) -> None:
+        """Сохранить счётчики; ошибка записи не должна ронять торговлю."""
+        if self._daily_file is None:
+            return
+        try:
+            self._daily_file.parent.mkdir(parents=True, exist_ok=True)
+            temp = self._daily_file.with_suffix(".tmp")
+            temp.write_text(
+                json.dumps(self._stats.to_dict(), ensure_ascii=False),
+                encoding="utf-8",
+            )
+            temp.replace(self._daily_file)
+        except OSError as exc:
+            logger.warning("daily stats: %s", exc)
 
     @staticmethod
     def _day(now: float) -> str:

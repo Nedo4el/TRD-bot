@@ -125,14 +125,32 @@ def build_broker(config: LevelConfig) -> tuple[Broker, BybitClient]:
     return broker, client
 
 
+def _daily_stats_path(config: LevelConfig) -> Path | None:
+    """Файл счётчиков суток; per-symbol процесс — свой файл."""
+    raw = config.daily_stats_file.strip()
+    if not raw:
+        return None
+    path = _PROJECT_ROOT / raw
+    symbol = config.symbol.strip().upper()
+    if symbol and not path.stem.endswith(f"_{symbol}"):
+        path = path.with_name(f"{path.stem}_{symbol}{path.suffix}")
+    return path
+
+
 def build_strategy(
     config: LevelConfig,
     broker: Broker,
     log: JsonlLogger,
     state: StateStore | None = None,
 ) -> LevelStrategy:
-    """Собрать стратегию с журналом и брокером."""
-    return LevelStrategy(config, broker, log, state=state)
+    """������ ���⥣�� � ��ୠ��� � �ப�஬."""
+    return LevelStrategy(
+        config,
+        broker,
+        log,
+        state=state,
+        daily_file=_daily_stats_path(config),
+    )
 
 
 def make_logger(config: LevelConfig) -> JsonlLogger:
@@ -618,6 +636,8 @@ async def run(config: LevelConfig) -> None:
     broker, client = build_broker(config)
     state = StateStore.for_config(config)
     strategy = build_strategy(config, broker, log, state)
+    # Сводка за прошлые сутки после рестарта не теряется.
+    strategy.emit_pending_daily_summary()
     processed = ProcessedSignals(_PROJECT_ROOT / config.processed_file)
     queue: asyncio.Queue[PocSignal] = asyncio.Queue()
 

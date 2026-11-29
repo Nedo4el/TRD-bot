@@ -5,12 +5,14 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import time
 from collections.abc import Coroutine
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+import dashboard.trade_store as ts
 from robot_yrovni_D.broker import OpenOrder, OrderResult, PositionInfo
 from robot_yrovni_D.config import LevelConfig
 from robot_yrovni_D.json_log import JsonlLogger
@@ -26,6 +28,7 @@ from robot_yrovni_D.signals import PocSignal, SignalError, parse_signal
 from robot_yrovni_D.state import StateStore
 from robot_yrovni_D.strategy import (
     Action,
+    DailyStats,
     LevelStrategy,
     PositionState,
     position_from_state,
@@ -853,6 +856,108 @@ def test_daily_summary_counts_closed_positions(tmp_path: Path) -> None:
     assert summary["positions_closed"] == 1
     summary_events = [e for e in events(tmp_path) if e["action"] == "DAILY_SUMMARY"]
     assert summary_events and summary_events[-1]["positions_closed"] == 1
+
+
+def test_close_position_records_trade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Закрытая сделка пишется в TradeStore дашборда (robot=robot_yrovni_D)."""
+    monkeypatch.setattr(ts, "TRADES_DIR", tmp_path / "trades")
+    broker = FakeBroker()
+    clock = Clock()
+    strategy = make_strategy(broker, tmp_path, clock, dry_run=False)
+    position = open_position(strategy, broker, make_signal(), fill_price=50.0)
+    run(strategy.close_position(position, "take", 51.0))
+
+    store = ts.TradeStore()
+    trades = store.get_trades(robot="robot_yrovni_D")
+    assert len(trades) == 1
+    trade = trades[0]
+    assert trade.symbol == "BTCUSDT"
+    assert trade.side == "long"
+    assert trade.qty == position.qty
+    assert trade.entry_price == position.avg_entry
+    assert trade.pnl == round((51.0 - position.avg_entry) * position.qty, 4)
+    assert trade.exit_reason == "take"
+    assert trade.closed_at.endswith("+00:00") or "+00:00" in trade.closed_at
+
+
+def test_close_position_skip_trade_when_dry_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Paper-ордер не попадает в реальную статистику."""
+    monkeypatch.setattr(ts, "TRADES_DIR", tmp_path / "trades")
+    broker = FakeBroker()
+    clock = Clock()
+    strategy = make_strategy(broker, tmp_path, clock)  # dry_run=True
+    position = open_position(strategy, broker, make_signal(), fill_price=50.0)
+    run(strategy.close_position(position, "take", 51.0))
+
+    store = ts.TradeStore()
+    assert store.get_trades(robot="robot_yrovni_D") == []
+
+
+def test_daily_stats_persist_across_restart(tmp_path: Path) -> None:
+    """Счётчики суток переживают рестарт стратегии."""
+    clock = Clock()
+    daily_file = tmp_path / "daily.json"
+    broker = FakeBroker()
+    log = JsonlLogger(tmp_path / "strategy.jsonl", dry_run=True, clock=clock)
+    strategy = LevelStrategy(
+        make_config(dry_run=True), broker, log, clock=clock, daily_file=daily_file
+    )
+    position = open_position(strategy, broker, make_signal(), fill_price=50.0)
+    run(strategy.close_position(position, "stop", 49.0))
+
+    restarted = LevelStrategy(
+        make_config(dry_run=True),
+        FakeBroker(),
+        JsonlLogger(tmp_path / "restart.jsonl", dry_run=True, clock=clock),
+        clock=clock,
+        daily_file=daily_file,
+    )
+    stats = restarted._stats
+    assert stats.positions_closed == 1
+    assert stats.losses == 1
+    assert stats.total_pnl_usd == pytest.approx((49.0 - position.avg_entry) * position.qty)
+    assert daily_file.exists()
+
+
+def test_emit_pending_daily_summary_from_previous_day(tmp_path: Path) -> None:
+    """После рестарта в neue сутки эмитится DAILY_SUMMARY за прошлые."""
+    clock = Clock()
+    daily_file = tmp_path / "daily.json"
+    log = JsonlLogger(tmp_path / "strategy.jsonl", dry_run=True, clock=clock)
+    strategy = LevelStrategy(
+        make_config(dry_run=True),
+        FakeBroker(),
+        log,
+        clock=clock,
+        daily_file=daily_file,
+    )
+    strategy._stats = DailyStats(
+        day="2026-11-27",
+        positions_closed=2,
+        wins=1,
+        losses=1,
+        total_pnl_usd=3.5,
+    )
+    clock.advance(86400.0)
+
+    summary = strategy.emit_pending_daily_summary()
+
+    assert summary is not None
+    assert summary["day"] == "2026-11-27"
+    assert summary["positions_closed"] == 2
+    assert summary["total_pnl_usd"] == 3.5
+    assert strategy._stats.day == time.strftime("%Y-%m-%d", time.gmtime(clock()))
+    events_log = [e for e in events(tmp_path) if e["action"] == "DAILY_SUMMARY"]
+    assert events_log and events_log[-1]["positions_closed"] == 2
+
+
+def test_bot_log_file_is_per_symbol(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Per-symbol процесс пишет в свой лог-файл."""
+    monkeypatch.setenv("SYMBOL", "KORUUSDT")
+    cfg = make_config(symbol="KORUUSDT")
+    assert cfg.bot_log_file == str(Path("logs/robot_yrovni_D_KORUUSDT.log"))
 
 
 # ---------------------- самодиагностика при старте ---------------------------
