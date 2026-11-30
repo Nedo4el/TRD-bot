@@ -31,7 +31,7 @@ if str(_PROJECT_ROOT) not in sys.path:
 from aiohttp import ClientSession, ClientTimeout, web
 
 from core.bybit_client import BybitClient
-from core.config import Config
+from core.config import Config, load_bot_env
 from core.logger import get_logger, setup_logging
 from robot_yrovni_D.broker import Broker, BybitBroker, OpenOrder
 from robot_yrovni_D.config import LevelConfig, load_config
@@ -690,6 +690,10 @@ async def run(config: LevelConfig) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     """Точка входа CLI."""
+    # Настройки из своего .env (не перебивают явно заданные дашбордом
+    # переменные окружения: SYMBOL, STATE_FILE, LOG_FILE и т.п.).
+    load_bot_env(Path(__file__).parent)
+
     parser = argparse.ArgumentParser(description="Robot Yrovni D — POC-уровни")
     parser.add_argument("--once", action="store_true", help="один сигнал из файла")
     parser.add_argument("--signal-file", type=Path, help="JSON сигнала для --once")
