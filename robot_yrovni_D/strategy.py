@@ -949,12 +949,14 @@ class LevelStrategy:
             distance = _poc_distance(current_price, position.signal.poc_price)
             if distance > cfg.cancel_if_distance_pct:
                 await self.cancel_all(position, "distance")
+                await self._cancel_untracked_orders(position.symbol, "distance")
                 position.closed = True
                 self._persist(position)
                 self._snapshot(position, current_price, now, cfg)
                 return [Action.CANCEL_ALL]
             if now >= position.limits_deadline:
                 await self.cancel_all(position, "ttl")
+                await self._cancel_untracked_orders(position.symbol, "ttl")
                 position.closed = True
                 self._persist(position)
                 self._snapshot(position, current_price, now, cfg)
@@ -1123,6 +1125,7 @@ class LevelStrategy:
                 position.entry_side,
             )
         await self.cancel_all(position, reason)
+        await self._cancel_untracked_orders(position.symbol, reason)
 
         now = self._clock()
         pnl_pct = position.unrealized_pct(exit_price) * 100.0
@@ -1237,6 +1240,56 @@ class LevelStrategy:
                 "LIMITS_CANCELLED",
                 symbol=position.symbol,
                 signal_id=position.signal_id,
+                reason=reason,
+                cancelled_orders=cancelled,
+            )
+        return [item["order_id"] for item in cancelled]
+
+    async def _cancel_untracked_orders(
+        self, symbol: str, reason: str
+    ) -> list[str]:
+        """Отменить все свои ордера по символу, не входящие в сделку.
+
+        Страховка на гонку с биржей и на унаследованные позиции: заявка могла
+        исполниться или остаться на бирже, но не попасть в position.limits /
+        stop / take. Без этого после закрытия сделки может висеть заявка на
+        покупку/продажу.
+        """
+        try:
+            orders = await self._broker.open_orders(symbol)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "%s: не удалось запросить открытые ордера для доотмены: %s",
+                symbol,
+                exc,
+            )
+            return []
+        prefix = self._config.order_link_prefix
+        cancelled: list[dict[str, Any]] = []
+        for order in orders:
+            if not order.link_id.startswith(prefix):
+                continue
+            ok = await self._broker.cancel(symbol, order.order_id)
+            cancelled.append(
+                {
+                    "order_id": order.order_id,
+                    "kind": "untracked",
+                    "link_id": order.link_id,
+                    "cancelled": ok,
+                }
+            )
+            logger.info(
+                "%s: доотмена неотслеженной заявки %s (%s): %s",
+                symbol,
+                order.order_id,
+                order.link_id,
+                "ok" if ok else "не удалось",
+            )
+        if cancelled:
+            self._log.log(
+                "LIMITS_CANCELLED",
+                symbol=symbol,
+                signal_id="",
                 reason=reason,
                 cancelled_orders=cancelled,
             )

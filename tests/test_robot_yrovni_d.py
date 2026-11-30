@@ -895,6 +895,32 @@ def test_close_position_skip_trade_when_dry_run(
     assert store.get_trades(robot="robot_yrovni_D") == []
 
 
+def test_close_position_cancels_untracked_robot_orders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """При закрытии сделки снимаются даже свои ордера, не отслеживаемые в ней."""
+    monkeypatch.setattr(ts, "TRADES_DIR", tmp_path / "trades")
+    broker = FakeBroker()
+    clock = Clock()
+    strategy = make_strategy(broker, tmp_path, clock, dry_run=False)
+    position = open_position(strategy, broker, make_signal(), fill_price=50.0)
+
+    stray = OpenOrder(
+        order_id="stray-1",
+        link_id="zk-stray-buy",
+        status="open",
+        filled_qty=0.0,
+        avg_price=0.0,
+        price=51.0,
+    )
+    broker.leftover.append(stray)
+
+    run(strategy.close_position(position, "stop", 49.0))
+
+    assert "stray-1" in broker.cancelled
+    assert all(item.order_id != "stray-1" for item in broker.leftover)
+
+
 def test_daily_stats_persist_across_restart(tmp_path: Path) -> None:
     """Счётчики суток переживают рестарт стратегии."""
     clock = Clock()
