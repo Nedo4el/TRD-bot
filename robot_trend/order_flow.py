@@ -292,16 +292,12 @@ class OrderFlow:
         if instruction.order_type == "limit" and limit_price > 0 and zone_low > 0:
             if instruction.side == "long":
                 if rest_price < zone_low:
-                    self._log_gate(
-                        f"below_zone {rest_price:.6g} < {zone_low:.6g}"
-                    )
+                    self._log_gate(f"below_zone {rest_price:.6g} < {zone_low:.6g}")
                     return
                 use_market = rest_price <= zone_high
             else:
                 if rest_price > zone_high:
-                    self._log_gate(
-                        f"above_zone {rest_price:.6g} > {zone_high:.6g}"
-                    )
+                    self._log_gate(f"above_zone {rest_price:.6g} > {zone_high:.6g}")
                     return
                 use_market = rest_price >= zone_low
 
@@ -603,16 +599,13 @@ class OrderFlow:
         ):
             logger.error("лимитка исполнена, но SL/TP не встали — закрываем")
             self._notify("trend: SL/TP не установлены — позиция закрыта")
-            await self._safe_close(
-                size, "Buy" if pending.side == "long" else "Sell"
-            )
+            await self._safe_close(size, "Buy" if pending.side == "long" else "Sell")
             return
         logger.info(
             "лимитка исполнена: %s qty=%s entry=%.6g", pending.side, size, entry
         )
         self._notify(
-            f"trend: лимитка исполнена {pending.side} qty={size:g} "
-            f"entry={entry:g}",
+            f"trend: лимитка исполнена {pending.side} qty={size:g} entry={entry:g}",
         )
 
     async def _cancel_pending(self, reason: str) -> None:
@@ -901,15 +894,10 @@ class OrderFlow:
                 )
         return False
 
-
     async def _partial_at_level(self, pos: OpenPosition, price: float) -> None:
         """Снять долю позиции на уровне-предохранителе (PARTIAL_FALLBACK_PCT)."""
         g = self._guard.params
-        if (
-            not g.enabled
-            or g.partial_mode == "signal"
-            or g.partial_fallback_pct <= 0
-        ):
+        if not g.enabled or g.partial_mode == "signal" or g.partial_fallback_pct <= 0:
             return
         if pos.partial_done:
             return
@@ -1268,9 +1256,7 @@ class OrderFlow:
                 "recover: принята позиция без state %s qty=%s", side, ex.size
             )
             self._notify(f"trend: recover — принята позиция без state ({side})")
-            await self._set_server_stop(
-                pos.stop_loss or 0.0, pos.take_profit or 0.0
-            )
+            await self._set_server_stop(pos.stop_loss or 0.0, pos.take_profit or 0.0)
             return True
 
         if st.pending is not None:
@@ -1403,6 +1389,7 @@ class OrderFlow:
         if st.position is None:
             try:
                 await self.client.cancel_all_orders(self.cfg.symbol)
+                st.pending = None
             except Exception as exc:  # noqa: BLE001
                 logger.warning("shutdown cancel_all: %s", exc)
         if st.kill:

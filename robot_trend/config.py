@@ -138,9 +138,7 @@ class TrendConfig(BaseModel):
         default_factory=lambda: _env_float("ENTRY_ZONE_FRACTION", 0.0)
     )
     # сколько баров живёт лимитка (0 = до отмены сигналом)
-    limit_ttl_bars: int = Field(
-        default_factory=lambda: _env_int("LIMIT_TTL_BARS", 0)
-    )
+    limit_ttl_bars: int = Field(default_factory=lambda: _env_int("LIMIT_TTL_BARS", 0))
 
     # --- Стоп: жёсткий на бирже и мягкий виртуальный ---
     stop_floor_pct: float = Field(

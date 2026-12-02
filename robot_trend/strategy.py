@@ -322,17 +322,9 @@ class TrendStrategy(BaseStrategy):
                 return "short"
             return None
 
-        if (
-            htf.trend_up
-            and ltf.ema_fast > ltf.ema_slow
-            and ltf.close >= ltf.ema_slow
-        ):
+        if htf.trend_up and ltf.ema_fast > ltf.ema_slow and ltf.close >= ltf.ema_slow:
             return "long"
-        if (
-            htf.trend_down
-            and ltf.ema_fast < ltf.ema_slow
-            and ltf.close <= ltf.ema_slow
-        ):
+        if htf.trend_down and ltf.ema_fast < ltf.ema_slow and ltf.close <= ltf.ema_slow:
             return "short"
         return None
 
@@ -443,7 +435,12 @@ class TrendStrategy(BaseStrategy):
         return closed[-p.htf_warmup :]
 
     def check_signal(self, candles: list[Candle]) -> Signal:
-        """Хук ``backtest.py --strategy trend``."""
+        """Хук ``backtest.py --strategy trend``.
+
+        Новая зона входа не моделирует лежащую лимитку и мягкую стоп-лестницу
+        в бэктесте: ``check_signal`` возвращает вход по цене закрытия с SL/TP
+        от сигнальной цены. Для живого цикла используется ``decide()``.
+        """
         if not candles:
             return Signal(action="hold", reason="мало свечей")
         ltf = self._snapshot(candles)

@@ -692,6 +692,8 @@ class FakeClient:
         self.last_pnl: float | None = None
         self.funding_at: float | None = None
         self.fail_sl = False
+        self.open_orders: list[dict[str, Any]] = []
+        self.cancelled_orders: list[str] = []
 
     async def get_price(self, symbol: str) -> float:
         return self.price
@@ -718,14 +720,19 @@ class FakeClient:
         reduce_only: bool = False,
         position_idx: int | None = None,
         order_link_id: str | None = None,
+        stop_loss: float | None = None,
+        take_profit: float | None = None,
     ) -> dict[str, Any]:
         self.placed.append(
             {
                 "side": side,
                 "qty": qty,
                 "type": order_type,
+                "price": price,
                 "link": order_link_id,
                 "reduce_only": reduce_only,
+                "stop_loss": stop_loss,
+                "take_profit": take_profit,
             }
         )
         if order_type == "Market" and not reduce_only:
@@ -778,8 +785,19 @@ class FakeClient:
     async def get_next_funding_time(self, symbol: str) -> float | None:
         return self.funding_at
 
+    async def get_open_orders(self, symbol: str) -> list[dict[str, Any]]:
+        return list(self.open_orders)
+
+    async def cancel_order(self, symbol: str, order_id: str) -> dict[str, Any]:
+        self.cancelled_orders.append(order_id)
+        self.open_orders = [
+            row for row in self.open_orders if row.get("orderId") != order_id
+        ]
+        return {}
+
     async def cancel_all_orders(self, symbol: str) -> dict[str, Any]:
         self.cancelled_all += 1
+        self.open_orders.clear()
         return {}
 
 

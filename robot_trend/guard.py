@@ -90,9 +90,13 @@ class GuardParams:
         if not 0 <= self.oi_drop_pct < 1:
             raise ValueError("OI_DROP_PCT должен быть в [0, 1)")
         if self.absorption_vol_mult <= 0 or self.absorption_body_max <= 0:
-            raise ValueError("ABSORPTION_VOL_MULT и ABSORPTION_BODY_MAX должны быть > 0")
+            raise ValueError(
+                "ABSORPTION_VOL_MULT и ABSORPTION_BODY_MAX должны быть > 0"
+            )
         if self.funding_high < 0 or self.min_volume_usd < 0:
-            raise ValueError("FUNDING_HIGH_THRESHOLD и MIN_VOLUME_USD не могут быть < 0")
+            raise ValueError(
+                "FUNDING_HIGH_THRESHOLD и MIN_VOLUME_USD не могут быть < 0"
+            )
 
 
 @dataclass(frozen=True)
@@ -225,7 +229,9 @@ class PositionGuard:
 
         details = {"volume_ratio": vol_ratio, "body_ratio": body_ratio}
         if vol_ratio < p.absorption_vol_mult or body_ratio > p.absorption_body_max:
-            return GuardVerdict(GuardAction.HOLD, "absorption", "no_absorption", details)
+            return GuardVerdict(
+                GuardAction.HOLD, "absorption", "no_absorption", details
+            )
 
         prev = candles[-2]
         exhausted = last.close < prev.low if side == "long" else last.close > prev.high

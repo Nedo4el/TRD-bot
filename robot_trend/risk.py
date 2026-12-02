@@ -27,9 +27,7 @@ def pivot_low(candles: list[Candle], left: int = 3, right: int = 3) -> float | N
     for i in range(len(candles) - 1 - right, left - 1, -1):
         low = candles[i].low
         left_ok = all(low <= candles[j].low for j in range(i - left, i))
-        right_ok = all(
-            low <= candles[j].low for j in range(i + 1, i + 1 + right)
-        )
+        right_ok = all(low <= candles[j].low for j in range(i + 1, i + 1 + right))
         if left_ok and right_ok:
             return low
     return None
@@ -42,9 +40,7 @@ def pivot_high(candles: list[Candle], left: int = 3, right: int = 3) -> float | 
     for i in range(len(candles) - 1 - right, left - 1, -1):
         high = candles[i].high
         left_ok = all(high >= candles[j].high for j in range(i - left, i))
-        right_ok = all(
-            high >= candles[j].high for j in range(i + 1, i + 1 + right)
-        )
+        right_ok = all(high >= candles[j].high for j in range(i + 1, i + 1 + right))
         if left_ok and right_ok:
             return high
     return None
