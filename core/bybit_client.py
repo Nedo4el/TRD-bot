@@ -431,6 +431,8 @@ class BybitClient:
         reduce_only: bool = False,
         position_idx: int | None = None,
         order_link_id: str | None = None,
+        stop_loss: float | None = None,
+        take_profit: float | None = None,
     ) -> dict[str, Any]:
         """Выставить ордер (рыночный или лимитный).
 
@@ -444,6 +446,8 @@ class BybitClient:
             reduce_only: True — ордер только уменьшает позицию (фьючерсы).
             position_idx: 1/2 — хедж-режим (long/short); None — one-way.
             order_link_id: клиентский id (orderLinkId) для идемпотентности.
+            stop_loss: серверный стоп-лосс, привязанный к заявке.
+            take_profit: серверный тейк-профит, привязанный к заявке.
 
         Returns:
             Ответ API с данными созданного ордера.
@@ -467,6 +471,12 @@ class BybitClient:
             params["positionIdx"] = position_idx
         if order_link_id:
             params["orderLinkId"] = order_link_id
+        if stop_loss is not None and stop_loss > 0:
+            tick = (await self.get_instrument_filters(symbol)).tick_size
+            params["stopLoss"] = _fmt_num(round(stop_loss / tick) * tick)
+        if take_profit is not None and take_profit > 0:
+            tick = (await self.get_instrument_filters(symbol)).tick_size
+            params["takeProfit"] = _fmt_num(round(take_profit / tick) * tick)
         return cast(dict[str, Any], await self._call("place_order", **params))
 
     async def cancel_order(self, symbol: str, order_id: str) -> dict[str, Any]:

@@ -29,6 +29,11 @@ class Instruction:
     ref_price: float = 0.0
     sl_pct: float = 0.0
     take_pct: float = 0.0
+    # лимитный вход в зоне EMA23..EMA50; market — сразу по рынку
+    order_type: str = "market"
+    limit_price: float | None = None
+    zone_low: float = 0.0
+    zone_high: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -56,6 +61,15 @@ class TrendParams:
     chop_period: int = 36
     chop_min_er: float = 0.0
     max_ext_atr: float = 0.0
+    entry_zone_fraction: float = 0.0
+    limit_ttl_bars: int = 0
+    stop_floor_pct: float = 0.06
+    stop_soft_pct: float = 0.03
+    stop_step_pct: float = 0.01
+    pivot_left: int = 3
+    pivot_right: int = 3
+    pivot_trigger_pct: float = 0.05
+    pivot_buffer_pct: float = 0.001
 
     @classmethod
     def from_env(cls, symbol: str | None = None) -> TrendParams:
@@ -82,6 +96,15 @@ class TrendParams:
             chop_period=_env_int("CHOP_PERIOD", 36),
             chop_min_er=_env_float("CHOP_MIN_ER", 0.0),
             max_ext_atr=_env_float("MAX_EXT_ATR", 0.0),
+            entry_zone_fraction=_env_float("ENTRY_ZONE_FRACTION", 0.0),
+            limit_ttl_bars=_env_int("LIMIT_TTL_BARS", 0),
+            stop_floor_pct=_env_float("STOP_FLOOR_PCT", 0.06),
+            stop_soft_pct=_env_float("STOP_SOFT_PCT", 0.03),
+            stop_step_pct=_env_float("STOP_STEP_PCT", 0.01),
+            pivot_left=_env_int("PIVOT_LEFT", 3),
+            pivot_right=_env_int("PIVOT_RIGHT", 3),
+            pivot_trigger_pct=_env_float("PIVOT_TRIGGER_PCT", 0.05),
+            pivot_buffer_pct=_env_float("PIVOT_BUFFER_PCT", 0.001),
         )
 
     def __post_init__(self) -> None:
@@ -109,8 +132,8 @@ class TrendParams:
             raise ValueError("BE_TRIGGER / BE_OFFSET / TRAIL_PCT не могут быть < 0")
         if self.trail_trigger_pct < 0:
             raise ValueError("TRAIL_TRIGGER не может быть < 0")
-        if self.vol_mult <= 0:
-            raise ValueError("VOL_MULT должен быть > 0")
+        if self.vol_mult < 0:
+            raise ValueError("VOL_MULT не может быть < 0")
         if self.ema_min_spread_pct < 0:
             raise ValueError("EMA_MIN_SPREAD_PCT не может быть < 0")
         if self.chop_period < 5:
@@ -119,6 +142,22 @@ class TrendParams:
             raise ValueError("CHOP_MIN_ER должен быть в [0, 1]")
         if self.max_ext_atr < 0:
             raise ValueError("MAX_EXT_ATR не может быть < 0")
+        if not 0 <= self.entry_zone_fraction <= 1:
+            raise ValueError("ENTRY_ZONE_FRACTION должен быть в [0, 1]")
+        if self.limit_ttl_bars < 0:
+            raise ValueError("LIMIT_TTL_BARS не может быть < 0")
+        if not 0 < self.stop_floor_pct < 1:
+            raise ValueError("STOP_FLOOR_PCT должен быть в (0, 1)")
+        if not 0 < self.stop_soft_pct <= self.stop_floor_pct:
+            raise ValueError("STOP_SOFT_PCT должен быть в (0, STOP_FLOOR_PCT]")
+        if not 0 <= self.stop_step_pct < self.stop_floor_pct:
+            raise ValueError("STOP_STEP_PCT должен быть в [0, STOP_FLOOR_PCT)")
+        if self.pivot_left < 1 or self.pivot_right < 1:
+            raise ValueError("PIVOT_LEFT/PIVOT_RIGHT должны быть >= 1")
+        if not 0 < self.pivot_trigger_pct < 1:
+            raise ValueError("PIVOT_TRIGGER_PCT должен быть в (0, 1)")
+        if not 0 <= self.pivot_buffer_pct < 1:
+            raise ValueError("PIVOT_BUFFER_PCT должен быть в [0, 1)")
 
 
 @dataclass(frozen=True)
@@ -249,7 +288,7 @@ class TrendStrategy(BaseStrategy):
         )
 
     def _entry(self, ltf: _Snapshot, htf: _HTFSnapshot) -> str | None:
-        """Сторона входа: отскок от EMA_FAST в направлении тренда HTF."""
+        """Сторона входа: старый откат или новая зона EMA23/EMA50."""
         p = self.params
         if ltf.vol_ratio < p.vol_mult:
             return None
@@ -266,35 +305,66 @@ class TrendStrategy(BaseStrategy):
         ):
             return None
 
+        if p.entry_on_pullback:
+            if (
+                ltf.pullback_long
+                and htf.trend_up
+                and htf.di_plus > htf.di_minus
+                and ltf.ema_fast > ltf.ema_slow
+            ):
+                return "long"
+            if (
+                ltf.pullback_short
+                and htf.trend_down
+                and htf.di_minus > htf.di_plus
+                and ltf.ema_fast < ltf.ema_slow
+            ):
+                return "short"
+            return None
+
         if (
-            p.entry_on_pullback
-            and ltf.pullback_long
-            and htf.trend_up
-            and htf.di_plus > htf.di_minus
+            htf.trend_up
             and ltf.ema_fast > ltf.ema_slow
+            and ltf.close >= ltf.ema_slow
         ):
             return "long"
         if (
-            p.entry_on_pullback
-            and ltf.pullback_short
-            and htf.trend_down
-            and htf.di_minus > htf.di_plus
+            htf.trend_down
             and ltf.ema_fast < ltf.ema_slow
+            and ltf.close <= ltf.ema_slow
         ):
             return "short"
         return None
 
-    def _stop_take(self, ltf: _Snapshot, side: str) -> tuple[float, float]:
+    def _zone_target(self, ltf: _Snapshot, side: str) -> float:
+        """Цена лимитки: EMA23, сдвинутая к EMA50 на ENTRY_ZONE_FRACTION."""
+        p = self.params
+        gap = ltf.ema_fast - ltf.ema_slow
+        if side == "long":
+            return ltf.ema_fast - p.entry_zone_fraction * gap
+        return ltf.ema_fast - p.entry_zone_fraction * gap
+
+    def _zone_bounds(self, ltf: _Snapshot, side: str) -> tuple[float, float]:
+        """Границы зоны: (нижняя, верхняя) для проверки live-цены."""
+        if side == "long":
+            return ltf.ema_slow, ltf.ema_fast
+        return ltf.ema_fast, ltf.ema_slow
+
+    def _stop_take(
+        self, ltf: _Snapshot, side: str, price: float | None = None
+    ) -> tuple[float, float]:
         """SL/TP от цены сигнала; TAKE_PCT=0 отключает фиксированный тейк."""
         p = self.params
+        ref = ltf.close if price is None else price
+        stop_pct = p.sl_pct if p.entry_on_pullback else p.stop_floor_pct
         take = (
             0.0
             if p.take_pct == 0
-            else ltf.close * (1.0 + p.take_pct if side == "long" else 1.0 - p.take_pct)
+            else ref * (1.0 + p.take_pct if side == "long" else 1.0 - p.take_pct)
         )
         if side == "long":
-            return (ltf.close * (1.0 - p.sl_pct), take)
-        return (ltf.close * (1.0 + p.sl_pct), take)
+            return (ref * (1.0 - stop_pct), take)
+        return (ref * (1.0 + stop_pct), take)
 
     def _exit_for(self, ltf: _Snapshot, side: str) -> bool:
         """Выход только по стопу/тейку (биржевой). Стратегия не закрывает по сигналу."""
@@ -321,20 +391,42 @@ class TrendStrategy(BaseStrategy):
         side = self._entry(ltf, htf)
         if side is None:
             return None
-        stop, take = self._stop_take(ltf, side)
+        if self.params.entry_on_pullback:
+            stop, take = self._stop_take(ltf, side)
+            return Instruction(
+                action="enter",
+                side=side,
+                stop=stop,
+                take=take,
+                reason=(
+                    f"EMA pullback {side}, HTF ADX {htf.adx:.1f}, "
+                    f"vol {ltf.vol_ratio:.2f}x, spread {ltf.spread_pct:.2f}%, "
+                    f"ER {ltf.er:.2f}"
+                ),
+                ref_price=ltf.close,
+                sl_pct=self.params.sl_pct,
+                take_pct=self.params.take_pct,
+            )
+
+        target = self._zone_target(ltf, side)
+        low, high = self._zone_bounds(ltf, side)
+        stop, take = self._stop_take(ltf, side, target)
         return Instruction(
             action="enter",
             side=side,
             stop=stop,
             take=take,
             reason=(
-                f"EMA pullback {side}, HTF ADX {htf.adx:.1f}, "
-                f"vol {ltf.vol_ratio:.2f}x, spread {ltf.spread_pct:.2f}%, "
-                f"ER {ltf.er:.2f}"
+                f"EMA zone {side}, HTF {'up' if htf.trend_up else 'down'}, "
+                f"target {target:.6g}"
             ),
             ref_price=ltf.close,
-            sl_pct=self.params.sl_pct,
+            sl_pct=self.params.stop_floor_pct,
             take_pct=self.params.take_pct,
+            order_type="limit",
+            limit_price=target,
+            zone_low=low,
+            zone_high=high,
         )
 
     # ==================== бэктест ====================

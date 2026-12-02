@@ -16,7 +16,24 @@ PHASE_IDLE = "IDLE"
 PHASE_IN_POSITION = "IN_POSITION"
 PHASE_STOPPED = "STOPPED"
 # версия схемы state.json: старше кода — не запускаемся, младше — мигрируем
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+
+
+@dataclass
+class OpenOrder:
+    """Выставленная лимитная заявка до подтверждения филла."""
+
+    order_id: str
+    side: str
+    qty: float
+    limit_price: float
+    stop_loss: float = 0.0
+    take_profit: float = 0.0
+    sl_pct: float = 0.0
+    take_pct: float = 0.0
+    created_at: float = 0.0
+    expires_at: float = 0.0
+    link_id: str = ""
 
 
 @dataclass
@@ -33,6 +50,9 @@ class OpenPosition:
     peak_price: float = 0.0
     be_active: bool = False
     partial_done: bool = False
+    # новый стоп: мягкий виртуальный уровень и флаг включения пивота
+    soft_stop: float = 0.0
+    trail_armed: bool = False
 
 
 @dataclass
@@ -41,6 +61,7 @@ class TrendState:
 
     phase: str = PHASE_IDLE
     position: OpenPosition | None = None
+    pending: OpenOrder | None = None
     session_pnl: float = 0.0
     peak_session_pnl: float = 0.0
     kill: bool = False
@@ -75,9 +96,11 @@ class StateStore:
         try:
             raw = read_json_file(self.path)
             position = raw.get("position")
+            pending = raw.get("pending")
             self.state = TrendState(
                 phase=raw.get("phase", PHASE_IDLE),
                 position=OpenPosition(**position) if position else None,
+                pending=OpenOrder(**pending) if pending else None,
                 session_pnl=float(raw.get("session_pnl", 0.0)),
                 peak_session_pnl=float(raw.get("peak_session_pnl", 0.0)),
                 kill=bool(raw.get("kill", False)),

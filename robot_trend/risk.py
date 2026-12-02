@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from core.bybit_client import Candle
+
 
 @dataclass(frozen=True)
 class RiskDecision:
@@ -16,6 +18,100 @@ class RiskDecision:
     stop_loss: float
     be_active: bool
     update_server: bool
+
+
+def pivot_low(candles: list[Candle], left: int = 3, right: int = 3) -> float | None:
+    """Последний подтверждённый локальный минимум (left/right закрытых баров)."""
+    if left < 1 or right < 1 or len(candles) < left + right + 1:
+        return None
+    for i in range(len(candles) - 1 - right, left - 1, -1):
+        low = candles[i].low
+        left_ok = all(low <= candles[j].low for j in range(i - left, i))
+        right_ok = all(
+            low <= candles[j].low for j in range(i + 1, i + 1 + right)
+        )
+        if left_ok and right_ok:
+            return low
+    return None
+
+
+def pivot_high(candles: list[Candle], left: int = 3, right: int = 3) -> float | None:
+    """Последний подтверждённый локальный максимум (left/right закрытых баров)."""
+    if left < 1 or right < 1 or len(candles) < left + right + 1:
+        return None
+    for i in range(len(candles) - 1 - right, left - 1, -1):
+        high = candles[i].high
+        left_ok = all(high >= candles[j].high for j in range(i - left, i))
+        right_ok = all(
+            high >= candles[j].high for j in range(i + 1, i + 1 + right)
+        )
+        if left_ok and right_ok:
+            return high
+    return None
+
+
+def soft_stop_step(
+    entry: float,
+    current: float,
+    close: float,
+    side: str,
+    soft_pct: float,
+    step_pct: float,
+    floor_pct: float,
+) -> tuple[float, bool]:
+    """Расширить мягкий стоп на закрытии бара; True — цена уже за жёстким полом."""
+    if entry <= 0 or soft_pct <= 0:
+        return current, False
+    if step_pct <= 0:
+        if side == "short":
+            return current, current > 0 and close >= current
+        return current, current > 0 and close <= current
+
+    if side == "short":
+        stop = current if current > 0 else entry * (1.0 + soft_pct)
+        floor = entry * (1.0 + floor_pct)
+        if close < stop:
+            return stop, False
+        new_stop = min(floor, stop + entry * step_pct)
+        return new_stop, close >= floor and new_stop >= floor
+
+    stop = current if current > 0 else entry * (1.0 - soft_pct)
+    floor = entry * (1.0 - floor_pct)
+    if close > stop:
+        return stop, False
+    new_stop = max(floor, stop - entry * step_pct)
+    return new_stop, close <= floor and new_stop <= floor
+
+
+def arm_stop(
+    entry: float,
+    current: float,
+    pivot: float | None,
+    side: str,
+    price: float,
+    buffer_pct: float,
+) -> float:
+    """Стоп после +5%: max(current, entry, pivot) и не ближе буфера к рынку."""
+    if side == "short":
+        candidates = [entry]
+        if current > 0:
+            candidates.append(current)
+        if pivot is not None:
+            candidates.append(pivot)
+        stop = min(candidates)
+        if price > 0:
+            stop = max(stop, price * (1.0 + buffer_pct))
+        return stop
+
+    candidates = [entry]
+    if current > 0:
+        candidates.append(current)
+    if pivot is not None:
+        candidates.append(pivot)
+    stop = max(candidates)
+    if price > 0:
+        stop = min(stop, price * (1.0 - buffer_pct))
+    return stop
 
 
 def on_price(
