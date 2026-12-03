@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import random
 import signal
 import time
 from typing import Any
@@ -24,6 +26,9 @@ logger = logging.getLogger(__name__)
 SHUTDOWN_TIMEOUT = 10.0
 # сколько секунд ждать поднятия WS перед стартом торговли
 WS_CONNECT_TIMEOUT = 10.0
+# случайная задержка перед первыми API-запросами при старте (размазывает
+# одновременные запуски нескольких instancia robot_trend, чтобы не ловить 403)
+STARTUP_JITTER_SEC = float(os.getenv("STARTUP_JITTER_SEC", "3.0"))
 
 
 async def _wait_ws_connected(feed: Any, timeout: float) -> bool:
@@ -96,6 +101,14 @@ async def _amain() -> None:
     stopper: asyncio.Task[Any] | None = None
 
     try:
+        jitter = random.uniform(0.0, STARTUP_JITTER_SEC)
+        if jitter > 0:
+            logger.info(
+                "startup jitter: пауза %.1fс перед первыми API-запросами",
+                jitter,
+            )
+            await asyncio.sleep(jitter)
+
         if trend.time_sync:
             # TIME_SYNC: сверка часов с биржей, лечение retCode 10002
             await client.sync_time()

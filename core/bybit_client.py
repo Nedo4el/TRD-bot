@@ -296,9 +296,36 @@ class BybitClient:
 
         try:
             result = await run_in_thread(_sync_call)
-        except (FailedRequestError, InvalidRequestError) as exc:
+        except FailedRequestError as exc:
+            msg = str(exc)
+            is_rate_limit = ("403" in msg) or ("rate limit" in msg.lower())
+            if is_rate_limit:
+                # 403 rate limit от Bybit — ждём и повторяем, иначе каждый
+                # запуск робота или обновление дашборда бьют в лимит и падают.
+                for attempt in range(5):
+                    delay = min(5.0 * (2 ** attempt), 60.0)
+                    logger.warning(
+                        "403 rate limit в %s, повтор через %.0fс (попытка %d/5): %s",
+                        method_name, delay, attempt + 1, exc,
+                    )
+                    await asyncio.sleep(delay)
+                    try:
+                        return await self._call(method_name, *args, **kwargs)
+                    except FailedRequestError as exc2:
+                        msg2 = str(exc2)
+                        if ("403" not in msg2) and ("rate limit" not in msg2.lower()):
+                            raise
+                        exc = exc2
+                logger.error("403 rate limit в %s исчерпал попытки: %s", method_name, exc)
+                raise
             # Ошибки API (неверные параметры, нехватка средств и т.п.)
             # логируются на уровне error, но НЕ считаются временными.
+            logger.error("Bybit API ошибка в %s: %s", method_name, exc)
+            if self.config.time_sync and _is_time_error(exc):
+                await self.sync_time()
+            raise
+        except InvalidRequestError as exc:
+            # Ошибки API (неверные параметры, нехватка средств и т.п.)
             logger.error("Bybit API ошибка в %s: %s", method_name, exc)
             if self.config.time_sync and _is_time_error(exc):
                 await self.sync_time()

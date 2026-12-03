@@ -67,23 +67,23 @@ def _long_setup() -> tuple[_Snapshot, _HTFSnapshot]:
 
 def test_entry_passes_with_filters_off() -> None:
     ltf, htf = _long_setup()
-    assert TrendStrategy()._entry(ltf, htf) == "long"
+    assert TrendStrategy()._entry(ltf, htf)[0] == "long"
 
 
 def test_chop_filter_blocks_flat_market() -> None:
     ltf, htf = _long_setup()
     chop = TrendStrategy(TrendParams(chop_min_er=0.3))
-    assert chop._entry(ltf, htf) == "long"
-    assert chop._entry(replace(ltf, er=0.1), htf) is None
+    assert chop._entry(ltf, htf)[0] == "long"
+    assert chop._entry(replace(ltf, er=0.1), htf)[0] is None
 
 
 def test_overextension_filter_blocks_far_from_htf_ema() -> None:
     ltf, htf = _long_setup()
     near = TrendStrategy(TrendParams(max_ext_atr=1.0))
-    assert near._entry(ltf, htf) == "long"
+    assert near._entry(ltf, htf)[0] == "long"
     # |100 - 99| / 2 = 0.5 ATR; порог 0.4 — уже перегрев
     far = TrendStrategy(TrendParams(max_ext_atr=0.4))
-    assert far._entry(ltf, htf) is None
+    assert far._entry(ltf, htf)[0] is None
 
 
 def test_params_validate_new_filters() -> None:

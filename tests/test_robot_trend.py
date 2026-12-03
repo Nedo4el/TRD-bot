@@ -523,7 +523,7 @@ def test_decide_enter_long_on_ema_pullback() -> None:
     assert ltf.pullback_long
     htf = strat._htf_snapshot(_htf_candles())
     assert htf is not None and htf.trend_up
-    assert strat._entry(ltf, htf) == "long"
+    assert strat._entry(ltf, htf)[0] == "long"
 
     ins = strat.decide(candles, _htf_candles(), None)
     assert ins is not None and ins.action == "enter"
@@ -559,12 +559,12 @@ def test_entry_requires_htf_direction() -> None:
     down = strat._htf_snapshot(_htf_candles(-1))
     assert up is not None and down is not None
     # направление HTF совпадает — вход есть
-    assert strat._entry(ltf, up) == "long"
+    assert strat._entry(ltf, up)[0] == "long"
     # HTF вниз — лонг запрещён
-    assert strat._entry(ltf, down) is None
+    assert strat._entry(ltf, down)[0] is None
     # слабый тренд старшего ТФ (ADX < порога) — входа нет
     weak = dataclasses.replace(up, adx=10.0)
-    assert strat._entry(ltf, weak) is None
+    assert strat._entry(ltf, weak)[0] is None
 
 
 def test_decide_enter_requires_htf() -> None:
@@ -582,7 +582,7 @@ def test_decide_no_entry_without_volume() -> None:
     assert ltf is not None and ltf.vol_ratio < 1.3
     htf = strat._htf_snapshot(_htf_candles())
     assert htf is not None
-    assert strat._entry(ltf, htf) is None
+    assert strat._entry(ltf, htf)[0] is None
     assert strat.decide(_trend_candles(vol=100.0), _htf_candles(), None) is None
 
 
@@ -607,16 +607,16 @@ def test_entry_short_and_stop_take_mirror() -> None:
         trend_up=False, trend_down=True, adx=30.0, di_plus=5.0, di_minus=50.0
     )
     strat = TrendStrategy()
-    assert strat._entry(ltf, htf) == "short"
+    assert strat._entry(ltf, htf)[0] == "short"
     stop, take = strat._stop_take(ltf, "short")
     assert stop == pytest.approx(100.0 * 1.03)
     assert take == pytest.approx(100.0 * 0.90)
     # без отскака — входа нет
-    assert strat._entry(dataclasses.replace(ltf, pullback_short=False), htf) is None
-    assert strat._entry(dataclasses.replace(ltf, vol_ratio=0.5), htf) is None
+    assert strat._entry(dataclasses.replace(ltf, pullback_short=False), htf)[0] is None
+    assert strat._entry(dataclasses.replace(ltf, vol_ratio=0.5), htf)[0] is None
     # старший ТФ вверх — шорт запрещён
     up = dataclasses.replace(htf, trend_up=True, trend_down=False)
-    assert strat._entry(ltf, up) is None
+    assert strat._entry(ltf, up)[0] is None
 
 
 def test_decide_hold_when_position_open() -> None:

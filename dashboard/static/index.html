@@ -418,6 +418,7 @@
       <button class="tab-btn" id="tabStats">Статистика сделок</button>
       <button class="tab-btn" id="tabPositions">Позиции</button>
       <button class="tab-btn" id="tabHealth">Здоровье</button>
+      <button class="tab-btn" id="tabTrend">Тренд-робот</button>
     </div>
 
   <div class="tab-content active" id="contentScreeners">
@@ -793,6 +794,32 @@
         TP и SL считает робот. При AUTO_TRADE=false сигнал ждёт подтверждения.
         «В работе» — сигнал принят в автоторг, а не гарантия, что ордера стоят
         на бирже: сетка могла быть снята по TTL или по уходу цены от уровня.
+      </div>
+    </div>
+
+    <div class="tab-content" id="contentTrend">
+      <h2>robot_trend — статус входа по монетам</h2>
+      <div style="margin-bottom: 12px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 13px;">
+        <button class="primary" id="trendRefresh">Обновить статус</button>
+        <span class="muted" id="trendUpdated">—</span>
+        <span class="muted" id="trendRunning" style="margin-left: 16px;">Робот: <b id="trendRunningVal">—</b></span>
+      </div>
+      <div class="table-wrap" style="max-height: 62vh;">
+        <table>
+          <thead>
+            <tr>
+              <th>Монета</th><th>Процесс</th><th>Фаза</th><th>Почему не входит (hold_reason)</th>
+              <th>Позиция</th><th>Лимитка (pending)</th><th>Последняя строка лога</th>
+            </tr>
+          </thead>
+          <tbody id="trendBody">
+            <tr><td colspan="7" class="empty">Загрузка…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="muted" style="margin-top: 8px; font-size: 12px;">
+        «Фаза» — IDLE = ждёт сигнал, IN_POSITION = в позиции, PENDING = лимитка выставлена.
+        «Почему не входит» — причина отказа стратегии на последнем тике (пусто = сигнал есть, ордер выставляется).
       </div>
     </div>
    </div>
@@ -2244,6 +2271,10 @@ function switchTab(tabName) {
     $("contentPoc").classList.add("active");
     loadPocSignals();
     loadScanMode();
+  } else if (tabName === "trend") {
+    $("tabTrend").classList.add("active");
+    $("contentTrend").classList.add("active");
+    loadTrendStatus();
   }
 }
 
@@ -2253,6 +2284,7 @@ $("tabStats").addEventListener("click", () => switchTab("stats"));
 $("tabPositions").addEventListener("click", () => switchTab("positions"));
 $("tabHealth").addEventListener("click", () => switchTab("health"));
 $("tabPoc").addEventListener("click", () => switchTab("poc"));
+$("tabTrend").addEventListener("click", () => switchTab("trend"));
 $("posRefresh").addEventListener("click", loadPositions);
 $("healthRefresh").addEventListener("click", loadHealth);
 $("robotRefresh").addEventListener("click", loadRobots);
@@ -2401,6 +2433,61 @@ async function loadPocSignals() {
       `<tr><td colspan="9" class="empty">Ошибка: ${esc(err.message)}</td></tr>`;
   }
 }
+
+async function loadTrendStatus() {
+  try {
+    const res = await fetch("/api/trend-status", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    renderTrendStatus(data);
+  } catch (err) {
+    $("trendBody").innerHTML =
+      `<tr><td colspan="7" class="empty">Ошибка: ${esc(err.message)}</td></tr>`;
+  }
+}
+
+function renderTrendStatus(data) {
+  $("trendRunningVal").textContent = data.running ? "запущен" : "остановлен";
+  $("trendRunningVal").className = data.running ? "chg-up" : "chg-dn";
+  $("trendUpdated").textContent = "Обновлено: " + (data.generated_at ? fmtClock(data.generated_at) : "—");
+  const rows = (data.symbols || []).map((r) => {
+    const live = r.running ? '<span style="color:var(--green)">● работает</span>' : '<span style="color:var(--muted)">○ остановлен</span>';
+    const phase = r.phase || "IDLE";
+    const phaseCls = phase === "IN_POSITION" ? "chg-up" : (phase === "PENDING" ? "chg-flat" : "muted");
+    const hold = esc(r.hold_reason || "—");
+    const holdCls = r.hold_reason ? "chg-dn" : "chg-up";
+    const pos = r.position ? `лонг ${fmtPrice(r.position.entry_price)} qty=${r.position.qty}` : (r.position === null ? "—" : "—");
+    const pend = r.pending ? `лимитка ${fmtPrice(r.pending.limit_price)} qty=${r.pending.qty}` : "—";
+    const log = esc(r.last_log || "—");
+    return `<tr>
+      <td class="sym">${esc(r.symbol)}</td>
+      <td>${live}</td>
+      <td class="${phaseCls}">${phase}</td>
+      <td class="${holdCls}" title="${hold}">${hold}</td>
+      <td>${pos}</td>
+      <td>${pend}</td>
+      <td class="muted" style="font-size:11px; max-width:300px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${log}">${log}</td>
+    </tr>`;
+  }).join("");
+  $("trendBody").innerHTML = rows || `<tr><td colspan="7" class="empty">Нет монет у робота robot_trend</td></tr>`;
+
+  // параметры в заголовок
+  const p = data.params || {};
+  const pList = [];
+  if (p.EMA_MIN_SPREAD_PCT) pList.push(`зазор EMA ≥${p.EMA_MIN_SPREAD_PCT}%`);
+  if (p.ADX_THRESHOLD) pList.push(`ADX ≥${p.ADX_THRESHOLD}`);
+  if (p.VOLUME_MULTIPLIER) pList.push(`объём ≥${p.VOLUME_MULTIPLIER}x`);
+  if (p.CHOP_MIN_ER) pList.push(`ER ≥${p.CHOP_MIN_ER}`);
+  if (p.MAX_EXT_ATR) pList.push(`макс. ${p.MAX_EXT_ATR} ATR`);
+  if (p.SL_PCT) pList.push(`SL ${(parseFloat(p.SL_PCT) * 100).toFixed(0)}%`);
+  if (p.TAKE_PCT) pList.push(`TP ${(parseFloat(p.TAKE_PCT) * 100).toFixed(0)}%`);
+  if (pList.length) {
+    const el = $("trendUpdated");
+    el.textContent += " · " + pList.join(" · ");
+  }
+}
+
+$("trendRefresh").addEventListener("click", loadTrendStatus);
 
 function fmtDuration(minutes) {
   if (!minutes) return "—";

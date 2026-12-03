@@ -75,6 +75,8 @@ class TrendState:
     stop_streak_side: str = ""
     stop_streak: int = 0
     lock_until: float = 0.0
+    # причина ожидания входа (почему ордер не выставлен на текущем тике)
+    hold_reason: str = ""
     symbol: str = ""  # инструмент, которому принадлежит state
     schema_version: int = SCHEMA_VERSION
 
@@ -111,6 +113,7 @@ class StateStore:
                 stop_streak_side=str(raw.get("stop_streak_side", "")),
                 stop_streak=int(raw.get("stop_streak", 0)),
                 lock_until=float(raw.get("lock_until", 0.0)),
+                hold_reason=str(raw.get("hold_reason", "")),
                 symbol=str(raw.get("symbol", "")),
                 schema_version=int(raw.get("schema_version", SCHEMA_VERSION)),
             )

@@ -218,7 +218,11 @@ class OrderFlow:
         st = self.store.state
         instruction = self.strategy.decide(closed, htf, st.position)
 
-        if st.pending is not None:
+        # причина ожидания входа — сохраняем в state, чтобы дашборд показывал
+        st.hold_reason = self.strategy.hold_reason()
+        if instruction is None:
+            await self.store.save()
+            return
             if (
                 instruction is None
                 or instruction.action != "enter"

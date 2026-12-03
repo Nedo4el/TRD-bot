@@ -213,6 +213,12 @@ class TrendStrategy(BaseStrategy):
         self._bt_side: str = ""
         # свечи старшего ТФ для check_signal() (кладёт backtest.py через set_htf)
         self._htf: list[Candle] = []
+        # последняя причина ожидания входа (hold_reason) для дашборда
+        self._last_hold_reason: str = ""
+
+    def hold_reason(self) -> str:
+        """Причина, по которой ордер не выставлен на последнем тике."""
+        return self._last_hold_reason
 
     # ==================== индикаторы ====================
 
@@ -287,23 +293,26 @@ class TrendStrategy(BaseStrategy):
             atr=atr_v[-1],
         )
 
-    def _entry(self, ltf: _Snapshot, htf: _HTFSnapshot) -> str | None:
-        """Сторона входа: старый откат или новая зона EMA23/EMA50."""
+    def _entry(self, ltf: _Snapshot, htf: _HTFSnapshot) -> tuple[str | None, str]:
+        """Сторона входа и причина отказа (hold_reason).
+
+        Возвращает (side, "") при сигнале или (None, причина) при отказе.
+        """
         p = self.params
         if ltf.vol_ratio < p.vol_mult:
-            return None
+            return None, f"объём {ltf.vol_ratio:.2f}x < {p.vol_mult}x SMA"
         if p.chop_min_er > 0 and ltf.er < p.chop_min_er:
-            return None
+            return None, f"боковик ER {ltf.er:.2f} < {p.chop_min_er}"
         if htf.adx < p.adx_threshold:
-            return None
+            return None, f"ADX {htf.adx:.1f} < {p.adx_threshold} (флэт)"
         if p.ema_min_spread_pct > 0 and ltf.spread_pct < p.ema_min_spread_pct:
-            return None
+            return None, f"зазор EMA {ltf.spread_pct:.2f}% < {p.ema_min_spread_pct}%"
         if (
             p.max_ext_atr > 0
             and htf.atr > 0
             and abs(ltf.close - htf.ema_fast) / htf.atr > p.max_ext_atr
         ):
-            return None
+            return None, f"перегрев: цена на {abs(ltf.close - htf.ema_fast) / htf.atr:.1f} ATR > {p.max_ext_atr} от EMA"
 
         if p.entry_on_pullback:
             if (
@@ -312,21 +321,27 @@ class TrendStrategy(BaseStrategy):
                 and htf.di_plus > htf.di_minus
                 and ltf.ema_fast > ltf.ema_slow
             ):
-                return "long"
+                return "long", ""
             if (
                 ltf.pullback_short
                 and htf.trend_down
                 and htf.di_minus > htf.di_plus
                 and ltf.ema_fast < ltf.ema_slow
             ):
-                return "short"
-            return None
+                return "short", ""
+            if not htf.trend_up and not htf.trend_down:
+                return None, "нет направления тренда на HTF"
+            if htf.trend_up and htf.di_plus <= htf.di_minus:
+                return None, "+DI <= -DI (лонг запрещён)"
+            if htf.trend_down and htf.di_minus <= htf.di_plus:
+                return None, "-DI <= +DI (шорт запрещён)"
+            return None, "нет отката/отскока к EMA_FAST"
 
         if htf.trend_up and ltf.ema_fast > ltf.ema_slow and ltf.close >= ltf.ema_slow:
-            return "long"
+            return "long", ""
         if htf.trend_down and ltf.ema_fast < ltf.ema_slow and ltf.close <= ltf.ema_slow:
-            return "short"
-        return None
+            return "short", ""
+        return None, "цена вне зоны EMA_FAST/EMA_SLOW"
 
     def _zone_target(self, ltf: _Snapshot, side: str) -> float:
         """Цена лимитки: EMA23, сдвинутая к EMA50 на ENTRY_ZONE_FRACTION."""
@@ -379,8 +394,10 @@ class TrendStrategy(BaseStrategy):
         ltf = self._snapshot(candles)
         htf = self._htf_snapshot(htf_candles)
         if ltf is None or htf is None:
+            self._last_hold_reason = "мало свечей для расчёта индикаторов"
             return None
-        side = self._entry(ltf, htf)
+        side, reason = self._entry(ltf, htf)
+        self._last_hold_reason = reason
         if side is None:
             return None
         if self.params.entry_on_pullback:
@@ -451,9 +468,9 @@ class TrendStrategy(BaseStrategy):
         htf = self._htf_snapshot(self._closed_htf(candles[-1]))
         if htf is None:
             return Signal(action="hold", reason="мало свечей старшего ТФ")
-        side = self._entry(ltf, htf)
+        side, reason = self._entry(ltf, htf)
         if side is None:
-            return Signal(action="hold", reason="нет сигнала")
+            return Signal(action="hold", reason=reason or "нет сигнала")
         stop, take = self._stop_take(ltf, side)
         self._bt_side = side
         return Signal(

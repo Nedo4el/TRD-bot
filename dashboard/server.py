@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import threading
 import webbrowser
@@ -13,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import uvicorn
+from dotenv import dotenv_values
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
@@ -563,6 +565,103 @@ async def api_robot_health(request: Request) -> JSONResponse:
     return JSONResponse({"ok": True, **payload}, headers=_NO_CACHE)
 
 
+async def api_trend_status(request: Request) -> JSONResponse:
+    """Статус robot_trend по каждой монете: hold_reason, параметры, фаза."""
+    from dashboard.robots import PROJECT_ROOT as _PROJECT_ROOT
+
+    robots = get_all_robots_status()
+    trend_status = next((s for s in robots if s.name == "robot_trend"), None)
+    trend_running = bool(trend_status and trend_status.running)
+    trend_pids = trend_status.symbol_pids if trend_status else {}
+    symbols = get_robot_symbols("robot_trend")
+
+    env_path = _PROJECT_ROOT / "robot_trend" / ".env"
+    params: dict[str, str] = {}
+    if env_path.is_file():
+        try:
+            raw = dotenv_values(env_path)
+            params = {
+                k: (v or "")
+                for k, v in raw.items()
+                if k
+                in (
+                    "SYMBOL",
+                    "TIMEFRAME",
+                    "HTF_TIMEFRAME",
+                    "POSITION_PCT",
+                    "DEPOSIT_USD",
+                    "SL_PCT",
+                    "TAKE_PCT",
+                    "ADX_THRESHOLD",
+                    "EMA_MIN_SPREAD_PCT",
+                    "VOLUME_MULTIPLIER",
+                    "CHOP_MIN_ER",
+                    "MAX_EXT_ATR",
+                    "MAX_ENTRY_DEVIATION_PCT",
+                    "ENTRY_ON_PULLBACK",
+                    "ENTRY_ZONE_FRACTION",
+                    "GUARD_ENABLED",
+                    "GUARD_DRY_RUN",
+                )
+            }
+        except OSError:
+            params = {}
+
+    rows: list[dict[str, Any]] = []
+    for symbol in sorted(symbols):
+        state_path = _PROJECT_ROOT / "data" / f"trend_state_{symbol}.json"
+        log_path = _PROJECT_ROOT / "logs" / f"trend_{symbol}.log"
+        pid = trend_pids.get(symbol)
+        from dashboard.robots import is_running as _is_running
+
+        alive = pid is not None and _is_running(pid)
+
+        state = {"phase": "IDLE", "hold_reason": "", "position": None, "pending": None}
+        if state_path.is_file():
+            try:
+                state = json.loads(state_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                pass
+
+        last_log = ""
+        if log_path.is_file():
+            try:
+                with log_path.open("rb") as fh:
+                    fh.seek(0, 2)
+                    size = fh.tell()
+                    fh.seek(max(0, size - 4000))
+                    tail = fh.read().decode("utf-8", errors="replace").splitlines()
+                if tail:
+                    last_log = tail[-1].strip()[:200]
+            except OSError:
+                pass
+
+        rows.append(
+            {
+                "symbol": symbol,
+                "running": alive,
+                "pid": pid,
+                "phase": state.get("phase", "IDLE"),
+                "hold_reason": state.get("hold_reason", ""),
+                "position": state.get("position"),
+                "pending": state.get("pending"),
+                "last_log": last_log,
+            }
+        )
+
+    return JSONResponse(
+        {
+            "ok": True,
+            "robot": "robot_trend",
+            "running": trend_running,
+            "params": params,
+            "symbols": rows,
+            "generated_at": __import__("datetime").datetime.now().isoformat(),
+        },
+        headers=_NO_CACHE,
+    )
+
+
 async def api_open_tiger(request: Request) -> JSONResponse:
     """Открыть инструмент в терминале Tiger Trade через его локальный API."""
     config: DashboardConfig = request.app.state.config
@@ -627,6 +726,7 @@ def create_app() -> Starlette:
         Route("/api/positions", api_positions),
         Route("/api/positions/close", api_positions_close, methods=["POST"]),
         Route("/api/robot-health", api_robot_health),
+        Route("/api/trend-status", api_trend_status),
         Route("/api/health", api_health),
         Route("/api/settings/all", api_settings_all_get),
         Route("/api/settings/all", api_settings_all_post, methods=["POST"]),

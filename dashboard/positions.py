@@ -284,6 +284,8 @@ async def list_open_positions() -> tuple[
             logger.warning("позиции %s: %s", robot, message)
             errors.append({"robot": robot, "error": message})
             _add_unconfirmed(rows, notes, robot, states[robot], running)
+        # задержка между роботами, чтобы не бить в Bybit API всеми сразу
+        await asyncio.sleep(0.3)
 
     candidates: dict[str, list[str]] = {}
     for robot in robots:
