@@ -138,16 +138,48 @@ class SignalStore:
             status.error = error[:500]
         self._persist()
 
-    def clear_signals(self) -> int:
-        """Убрать все сигналы со всех скринеров; вернуть, сколько было."""
-        cleared = sum(len(items) for items in self._signals.values())
+    def clear_signals(self, keep_pinned: bool = False) -> int:
+        """Убрать сигналы со всех скринеров; вернуть, сколько было.
+
+        Args:
+            keep_pinned: если True — закрепленные сигналы не удаляются.
+        """
+        cleared = 0
         for name in self._signals:
-            self._signals[name] = []
-        for status in self._status.values():
-            status.count = 0
+            items = self._signals[name]
+            if keep_pinned:
+                kept = [s for s in items if s.pinned]
+                cleared += len(items) - len(kept)
+                self._signals[name] = kept
+            else:
+                cleared += len(items)
+                self._signals[name] = []
+            if status := self._status.get(name):
+                status.count = len(self._signals[name])
         self._persist()
-        logger.info("Сигналы очищены: %s", cleared)
+        logger.info("Сигналы очищены: %s (keep_pinned=%s)", cleared, keep_pinned)
         return cleared
+
+    def pin_signal(self, screener: str, symbol: str, pinned: bool) -> bool:
+        """Закрепить/открепить сигнал по скринеру и символу."""
+        for signal in self._signals.get(screener, []):
+            if signal.symbol == symbol:
+                signal.pinned = pinned
+                self._persist()
+                return True
+        return False
+
+    def delete_signal(self, screener: str, symbol: str) -> bool:
+        """Удалить один сигнал по скринеру и символу."""
+        items = self._signals.get(screener, [])
+        for i, signal in enumerate(items):
+            if signal.symbol == symbol:
+                items.pop(i)
+                if status := self._status.get(screener):
+                    status.count = len(items)
+                self._persist()
+                return True
+        return False
 
     def snapshot(self) -> dict[str, Any]:
         """Собрать снимок для API."""

@@ -113,6 +113,7 @@ class PocSignalRecord:
     windows: list[str] = field(default_factory=list)
     volume: float = 0.0
     confirmed_at: str | None = None
+    pinned: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Сериализовать запись для JSON-API."""
@@ -187,15 +188,40 @@ class PocSignalStore:
             logger.info("POC-сигнал %s подтверждён", signal_id)
         return record
 
-    def clear(self) -> int:
-        """Убрать все сигналы из списка; вернуть, сколько было."""
+    def clear(self, keep_pinned: bool = False) -> int:
+        """Убрать все сигналы из списка; вернуть, сколько было.
+
+        Args:
+            keep_pinned: если True — закрепленные сигналы не удаляются.
+        """
         cleared = len(self._records)
-        if cleared == 0:
-            return 0
-        self._records = []
+        if keep_pinned:
+            kept = [r for r in self._records if r.pinned]
+            cleared = len(self._records) - len(kept)
+            self._records = kept
+        else:
+            self._records = []
         self._persist()
-        logger.info("POC-сигналы очищены: %d", cleared)
+        logger.info("POC-сигналы очищены: %s (keep_pinned=%s)", cleared, keep_pinned)
         return cleared
+
+    def pin_signal(self, signal_id: str, pinned: bool) -> bool:
+        """Закрепить/открепить POC-сигнал по signal_id."""
+        record = self._find(signal_id)
+        if record is None:
+            return False
+        record.pinned = pinned
+        self._persist()
+        return True
+
+    def delete_signal(self, signal_id: str) -> bool:
+        """Удалить один POC-сигнал по signal_id."""
+        for i, record in enumerate(self._records):
+            if record.signal_id == signal_id:
+                self._records.pop(i)
+                self._persist()
+                return True
+        return False
 
     def snapshot(self) -> dict[str, Any]:
         """Снимок для дашборда: флаг режима, счётчики и список сигналов."""

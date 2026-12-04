@@ -85,8 +85,65 @@ async def api_signals(request: Request) -> JSONResponse:
 async def api_signals_clear(request: Request) -> JSONResponse:
     """Очистить все сигналы на дашборде; статусы скринеров остаются."""
     store: SignalStore = request.app.state.store
-    cleared = store.clear_signals()
+    keep_pinned = False
+    try:
+        body = await request.json()
+        if isinstance(body, dict):
+            keep_pinned = bool(body.get("keep_pinned", False))
+    except Exception:
+        pass
+    cleared = store.clear_signals(keep_pinned=keep_pinned)
     return JSONResponse({"ok": True, "cleared": cleared}, headers=_NO_CACHE)
+
+
+async def api_signal_pin(request: Request) -> JSONResponse:
+    """Закрепить/открепить обычный сигнал: {screener, symbol, pinned}."""
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"ok": False, "error": "JSON object required"}, status_code=400)
+    screener = str(body.get("screener", "")).strip()
+    symbol = str(body.get("symbol", "")).strip().upper()
+    pinned = bool(body.get("pinned", False))
+    if not screener or not symbol:
+        return JSONResponse({"ok": False, "error": "screener и symbol обязательны"}, status_code=400)
+    store: SignalStore = request.app.state.store
+    ok = store.pin_signal(screener, symbol, pinned)
+    if not ok:
+        return JSONResponse({"ok": False, "error": "сигнал не найден"}, status_code=404)
+    return JSONResponse({"ok": True, "pinned": pinned}, headers=_NO_CACHE)
+
+
+async def api_signal_delete(request: Request) -> JSONResponse:
+    """Удалить один обычный сигнал: {screener, symbol}."""
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"ok": False, "error": "JSON object required"}, status_code=400)
+    screener = str(body.get("screener", "")).strip()
+    symbol = str(body.get("symbol", "")).strip().upper()
+    if not screener or not symbol:
+        return JSONResponse({"ok": False, "error": "screener и symbol обязательны"}, status_code=400)
+    store: SignalStore = request.app.state.store
+    ok = store.delete_signal(screener, symbol)
+    if not ok:
+        return JSONResponse({"ok": False, "error": "сигнал не найден"}, status_code=404)
+    return JSONResponse({"ok": True}, headers=_NO_CACHE)
+
+
+async def api_trend_signals(request: Request) -> JSONResponse:
+    """Только тренд-сигналы (скринер 'trend')."""
+    store: SignalStore = request.app.state.store
+    snapshot = store.snapshot()
+    trend_signals = [s for s in snapshot.get("signals", []) if s.get("screener") == "trend"]
+    return JSONResponse(
+        {"ok": True, "signals": trend_signals, "count": len(trend_signals)},
+        headers=_NO_CACHE,
+    )
 
 
 def _signal_error(body: dict[str, Any]) -> str | None:
@@ -166,8 +223,52 @@ async def api_poc_confirm(request: Request) -> JSONResponse:
 async def api_poc_signals_clear(request: Request) -> JSONResponse:
     """Очистить список POC-сигналов; вернуть, сколько удалено."""
     store: PocSignalStore = request.app.state.poc_signals
-    cleared = store.clear()
+    keep_pinned = False
+    try:
+        body = await request.json()
+        if isinstance(body, dict):
+            keep_pinned = bool(body.get("keep_pinned", False))
+    except Exception:
+        pass
+    cleared = store.clear(keep_pinned=keep_pinned)
     return JSONResponse({"ok": True, "cleared": cleared}, headers=_NO_CACHE)
+
+
+async def api_poc_signal_pin(request: Request) -> JSONResponse:
+    """Закрепить/открепить POC-сигнал: {signal_id, pinned}."""
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"ok": False, "error": "JSON object required"}, status_code=400)
+    signal_id = str(body.get("signal_id", "")).strip()
+    pinned = bool(body.get("pinned", False))
+    if not signal_id:
+        return JSONResponse({"ok": False, "error": "signal_id обязателен"}, status_code=400)
+    store: PocSignalStore = request.app.state.poc_signals
+    ok = store.pin_signal(signal_id, pinned)
+    if not ok:
+        return JSONResponse({"ok": False, "error": "сигнал не найден"}, status_code=404)
+    return JSONResponse({"ok": True, "pinned": pinned}, headers=_NO_CACHE)
+
+
+async def api_poc_signal_delete(request: Request) -> JSONResponse:
+    """Удалить один POC-сигнал: {signal_id}."""
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"ok": False, "error": "JSON object required"}, status_code=400)
+    signal_id = str(body.get("signal_id", "")).strip()
+    if not signal_id:
+        return JSONResponse({"ok": False, "error": "signal_id обязателен"}, status_code=400)
+    store: PocSignalStore = request.app.state.poc_signals
+    ok = store.delete_signal(signal_id)
+    if not ok:
+        return JSONResponse({"ok": False, "error": "сигнал не найден"}, status_code=404)
+    return JSONResponse({"ok": True}, headers=_NO_CACHE)
 
 
 async def api_auto_trade_get(request: Request) -> JSONResponse:
@@ -712,10 +813,15 @@ def create_app() -> Starlette:
         Route("/", homepage),
         Route("/api/signals", api_signals),
         Route("/api/signals/clear", api_signals_clear, methods=["POST"]),
+        Route("/api/signals/pin", api_signal_pin, methods=["POST"]),
+        Route("/api/signals/delete", api_signal_delete, methods=["POST"]),
+        Route("/api/trend-signals", api_trend_signals),
         Route("/api/signal", api_signal_receive, methods=["POST"]),
         Route("/api/poc-signals", api_poc_signals),
         Route("/api/poc-signals/confirm", api_poc_confirm, methods=["POST"]),
         Route("/api/poc-signals/clear", api_poc_signals_clear, methods=["POST"]),
+        Route("/api/poc-signals/pin", api_poc_signal_pin, methods=["POST"]),
+        Route("/api/poc-signals/delete", api_poc_signal_delete, methods=["POST"]),
         Route("/api/auto-trade", api_auto_trade_get),
         Route("/api/auto-trade", api_auto_trade_post, methods=["POST"]),
         Route("/api/scan-mode", api_scan_mode_get),

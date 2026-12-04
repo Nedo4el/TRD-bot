@@ -245,6 +245,16 @@
     .sp-actions button { padding: 7px 14px; font-size: 12px; }
     .chg-up { color: var(--green); } .chg-dn { color: var(--red); }
     .chg-flat { color: var(--muted); }
+    .poc-pin, .trend-pin {
+      background: transparent; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 6px; padding: 2px 6px; font-size: 11px; cursor: pointer;
+    }
+    .poc-pin:hover, .trend-pin:hover { border-color: var(--accent); color: var(--accent); }
+    .poc-del, .trend-del {
+      background: transparent; border: 1px solid var(--border); color: var(--red);
+      border-radius: 6px; padding: 2px 6px; font-size: 11px; cursor: pointer;
+    }
+    .poc-del:hover, .trend-del:hover { background: var(--red); color: #fff; }
     .atr-val { font-weight: 700; }
     .atr-val.high { color: var(--yellow); } .atr-val.mid { color: var(--blue); }
     .atr-val.low { color: var(--muted); }
@@ -414,11 +424,10 @@
    <div class="tabs">
       <button class="tab-btn active" id="tabScreeners">Скринеры</button>
       <button class="tab-btn" id="tabPoc">POC-сигналы</button>
+      <button class="tab-btn" id="tabTrendSignals">Тренд сигналы</button>
       <button class="tab-btn" id="tabRobots">Роботы</button>
       <button class="tab-btn" id="tabStats">Статистика сделок</button>
       <button class="tab-btn" id="tabPositions">Позиции</button>
-      <button class="tab-btn" id="tabHealth">Здоровье</button>
-      <button class="tab-btn" id="tabTrend">Тренд-робот</button>
     </div>
 
   <div class="tab-content active" id="contentScreeners">
@@ -612,11 +621,16 @@
   </div>
 
    <div class="tab-content" id="contentRobots">
-      <h2>Управление роботами</h2>
-      <div style="margin-bottom: 12px;">
-        <button class="primary" id="robotRefresh">Обновить статус</button>
-        <button id="robotStopAll" class="stop-all-btn">⏹ Остановить все</button>
+      <h2>Роботы</h2>
+      <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+        <button class="tab-btn active" id="robotSubRobots">Управление роботами</button>
+        <button class="tab-btn" id="robotSubHealth">Здоровье роботов</button>
       </div>
+      <div class="tab-sub-content active" id="robotSubContentRobots">
+        <div style="margin-bottom: 12px;">
+          <button class="primary" id="robotRefresh">Обновить статус</button>
+          <button id="robotStopAll" class="stop-all-btn">⏹ Остановить все</button>
+        </div>
       <div class="table-wrap">
         <table class="robots-table">
           <thead>
@@ -633,11 +647,47 @@
           </tbody>
         </table>
       </div>
-      <div class="robot-sig-legend">
-        Подсветка монеты = процесс запущен, а не наличие ордеров.
-        Точка «сигнал»: зелёная — POC-сигнал в работе, жёлтая — ждёт или устарел,
-        серая — сигнала нет. Важно для robot_yrovni_D: сетку ставит только он.
+        <div class="robot-sig-legend">
+          Подсветка монеты = процесс запущен, а не наличие ордеров.
+          Точка «сигнал»: зелёная — POC-сигнал в работе, жёлтая — ждёт или устарел,
+          серая — сигнала нет. Важно для robot_yrovni_D: сетку ставит только он.
+        </div>
       </div>
+      <div class="tab-sub-content" id="robotSubContentHealth">
+        <div style="margin-bottom: 12px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
+          <span>Процессы: <b id="healthProc">—</b></span>
+          <span>Ошибки 1ч: <b id="healthErrors">—</b></span>
+          <span>Лимит Bybit 1ч: <b id="healthRate">—</b></span>
+          <span>Сеть 1ч: <b id="healthNet">—</b></span>
+          <span>Предупреждения 1ч: <b id="healthWarns">—</b></span>
+          <span>stderr: <b id="healthStderr">—</b></span>
+          <span class="muted" id="healthUpdated">—</span>
+          <button class="primary" id="healthRefresh">Обновить</button>
+        </div>
+        <div class="table-wrap" style="max-height: 62vh;">
+          <table>
+            <thead>
+              <tr>
+                <th>Статус</th><th>Робот</th><th>Монета</th><th>PID</th>
+                <th>Последняя строка лога</th><th>Ошибки 1ч</th>
+                <th>Лимит 1ч</th><th>Сеть 1ч</th><th>Последняя ошибка</th><th>stderr</th>
+                <th>State</th>
+              </tr>
+            </thead>
+            <tbody id="healthBody">
+              <tr><td colspan="11" class="empty">Загрузка…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="muted" style="margin-top: 6px; font-size: 12px;">
+          Счётчики берутся по хвосту лога за последний час (время — МСК).
+          «Лимит» — ответы Bybit 10006, pybit ретраит сам: частые означают, что
+          на один ключ подвешено слишком много монет. «Сеть» — таймауты и
+          реконнекты WS/REST (шум, не ошибка логики). stderr в норме 0 байт —
+          там лежит traceback упавшего процесса.
+        </div>
+      </div>
+    </div>
     </div>
 
     <div class="tab-content" id="contentStats">
@@ -742,6 +792,10 @@
 
     <div class="tab-content" id="contentPoc">
       <h2>POC-сигналы</h2>
+      <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+        <button class="tab-btn active" id="pocSubAll">Все сигналы</button>
+        <button class="tab-btn" id="pocSubPinned">Избранные</button>
+      </div>
       <div style="margin-bottom: 12px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
         <div class="chk-field" style="margin: 0;">
           <input type="checkbox" id="autoTrade" />
@@ -768,7 +822,8 @@
         <span class="muted" id="pocStaleNote"></span>
         <span class="muted" id="pocUpdated">—</span>
         <button class="primary" id="pocRefresh">Обновить</button>
-        <button id="pocClear" title="Удалить все POC-сигналы из списка">Очистить сигналы</button>
+        <button id="pocClear" title="Очистить все POC-сигналы (кроме закреплённых)">Очистить сигналы</button>
+        <span class="muted" id="pocClearHint" style="margin-left: 8px;">(закреплённые остаются)</span>
       </div>
       <div class="table-wrap" style="max-height: 62vh;">
         <table>
@@ -776,11 +831,11 @@
             <tr>
               <th>Состояние</th><th>Монета</th><th>Направление</th>
               <th>Вход (уровень)</th><th>Цена</th><th>До уровня</th>
-              <th>Окна</th><th>Сигнал (МСК)</th><th>Действие</th>
+              <th>Окна</th><th>Сигнал (МСК)</th><th>Закреплён</th><th>Действие</th>
             </tr>
           </thead>
           <tbody id="pocBody">
-            <tr><td colspan="9" class="empty">Загрузка…</td></tr>
+            <tr><td colspan="10" class="empty">Загрузка…</td></tr>
           </tbody>
         </table>
       </div>
@@ -794,6 +849,7 @@
         TP и SL считает робот. При AUTO_TRADE=false сигнал ждёт подтверждения.
         «В работе» — сигнал принят в автоторг, а не гарантия, что ордера стоят
         на бирже: сетка могла быть снята по TTL или по уходу цены от уровня.
+        Закреплённые сигналы не удаляются при очистке списка.
       </div>
     </div>
 
@@ -820,6 +876,39 @@
       <div class="muted" style="margin-top: 8px; font-size: 12px;">
         «Фаза» — IDLE = ждёт сигнал, IN_POSITION = в позиции, PENDING = лимитка выставлена.
         «Почему не входит» — причина отказа стратегии на последнем тике (пусто = сигнал есть, ордер выставляется).
+      </div>
+    </div>
+
+    <div class="tab-content" id="contentTrendSignals">
+      <h2>Тренд сигналы</h2>
+      <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+        <button class="tab-btn active" id="trendSubAll">Все сигналы</button>
+        <button class="tab-btn" id="trendSubPinned">Избранные</button>
+      </div>
+      <div style="margin-bottom: 12px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
+        <span class="muted" id="trendUpdated">—</span>
+        <button class="primary" id="trendRefresh">Обновить</button>
+        <button id="trendClear" title="Очистить все тренд-сигналы (кроме закреплённых)">Очистить сигналы</button>
+        <span class="muted" id="trendClearHint" style="margin-left: 8px;">(закреплённые остаются)</span>
+      </div>
+      <div class="table-wrap" style="max-height: 62vh;">
+        <table>
+          <thead>
+            <tr>
+              <th>Монета</th><th>Направление</th><th>Цена</th><th>Скринер</th>
+              <th>Оценка</th><th>Закреплён</th><th>Найдено (МСК)</th><th>Детали</th><th>Действие</th>
+            </tr>
+          </thead>
+          <tbody id="trendBody">
+            <tr><td colspan="9" class="empty">Загрузка…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="muted" style="margin-top: 6px; font-size: 12px;">
+        Тренд-сигналы приходят от скринера «Тренд EMA/ADX». Показываются сигналы
+        со скринера robot_trend (EMA 23/50/200, ADX ≥ 26). Детали сигнала — в
+        колонке «Детали» (EMA, ADX, DI, объём, зазор и т.д.). Закреплённые
+        сигналы не удаляются при очистке списка.
       </div>
     </div>
    </div>
@@ -905,6 +994,8 @@ const seen = new Set();
 let state = { signals: [], screeners: [] };
 let timer = null;
 let primed = false;
+let $pocLastData = { signals: [] };
+let $trendLastData = { signals: [] };
 
 const $ = (id) => document.getElementById(id);
 
@@ -2265,6 +2356,8 @@ function switchTab(tabName) {
     $("tabRobots").classList.add("active");
     $("contentRobots").classList.add("active");
     loadRobots();
+    // по умолчанию показываем управление роботами
+    switchRobotSubTab("robots");
   } else if (tabName === "stats") {
     $("tabStats").classList.add("active");
     $("contentStats").classList.add("active");
@@ -2273,33 +2366,69 @@ function switchTab(tabName) {
     $("tabPositions").classList.add("active");
     $("contentPositions").classList.add("active");
     loadPositions();
-  } else if (tabName === "health") {
-    $("tabHealth").classList.add("active");
-    $("contentHealth").classList.add("active");
-    loadHealth();
   } else if (tabName === "poc") {
     $("tabPoc").classList.add("active");
     $("contentPoc").classList.add("active");
     loadPocSignals();
     loadScanMode();
-  } else if (tabName === "trend") {
-    $("tabTrend").classList.add("active");
-    $("contentTrend").classList.add("active");
-    loadTrendStatus();
+    switchPocSubTab("all");
+  } else if (tabName === "trend-signals") {
+    $("tabTrendSignals").classList.add("active");
+    $("contentTrendSignals").classList.add("active");
+    loadTrendSignals();
+    switchTrendSubTab("all");
   }
+}
+
+function switchRobotSubTab(sub) {
+  document.querySelectorAll("#contentRobots .tab-btn").forEach((btn) => btn.classList.remove("active"));
+  document.querySelectorAll("#contentRobots .tab-sub-content").forEach((el) => el.classList.remove("active"));
+  if (sub === "robots") {
+    $("robotSubRobots").classList.add("active");
+    $("robotSubContentRobots").classList.add("active");
+  } else if (sub === "health") {
+    $("robotSubHealth").classList.add("active");
+    $("robotSubContentHealth").classList.add("active");
+    loadHealth();
+  }
+}
+
+function switchPocSubTab(sub) {
+  document.querySelectorAll("#contentPoc .tab-btn").forEach((btn) => btn.classList.remove("active"));
+  if (sub === "all") {
+    $("pocSubAll").classList.add("active");
+  } else if (sub === "pinned") {
+    $("pocSubPinned").classList.add("active");
+  }
+  renderPocSignals($pocLastData || { signals: [] });
+}
+
+function switchTrendSubTab(sub) {
+  document.querySelectorAll("#contentTrendSignals .tab-btn").forEach((btn) => btn.classList.remove("active"));
+  if (sub === "all") {
+    $("trendSubAll").classList.add("active");
+  } else if (sub === "pinned") {
+    $("trendSubPinned").classList.add("active");
+  }
+  renderTrendSignals($trendLastData || { signals: [] });
 }
 
 $("tabScreeners").addEventListener("click", () => switchTab("screeners"));
 $("tabRobots").addEventListener("click", () => switchTab("robots"));
 $("tabStats").addEventListener("click", () => switchTab("stats"));
 $("tabPositions").addEventListener("click", () => switchTab("positions"));
-$("tabHealth").addEventListener("click", () => switchTab("health"));
 $("tabPoc").addEventListener("click", () => switchTab("poc"));
-$("tabTrend").addEventListener("click", () => switchTab("trend"));
+$("tabTrendSignals").addEventListener("click", () => switchTab("trend-signals"));
 $("posRefresh").addEventListener("click", loadPositions);
 $("healthRefresh").addEventListener("click", loadHealth);
 $("robotRefresh").addEventListener("click", loadRobots);
 $("robotStopAll").addEventListener("click", stopAllRobots);
+$("robotSubRobots").addEventListener("click", () => switchRobotSubTab("robots"));
+$("robotSubHealth").addEventListener("click", () => switchRobotSubTab("health"));
+$("pocSubAll").addEventListener("click", () => switchPocSubTab("all"));
+$("pocSubPinned").addEventListener("click", () => switchPocSubTab("pinned"));
+$("trendSubAll").addEventListener("click", () => switchTrendSubTab("all"));
+$("trendSubPinned").addEventListener("click", () => switchTrendSubTab("pinned"));
 
 $("coinsSearch").addEventListener("input", renderCoinsList);
 $("coinsReload").addEventListener("click", () => loadBybitSymbols(true));
@@ -2506,6 +2635,7 @@ function fmtDuration(minutes) {
 }
 
 function renderPocSignals(data) {
+  $pocLastData = data;
   $("autoTrade").checked = !!data.auto_trade;
   $("pocPending").textContent = data.pending || 0;
   $("pocActive").textContent = data.active || 0;
@@ -2514,7 +2644,14 @@ function renderPocSignals(data) {
     ? `· устарело: ${staleCount} (старше ${fmtDuration(data.active_stale_min)})`
     : "";
   $("pocUpdated").textContent = "Обновлено: " + fmtClock(data.generated_at);
-  const rows = (data.signals || [])
+
+  let signals = (data.signals || []);
+  // суб-вкладка "Избранные" — показываем только закреплённые
+  const isPinnedTab = $("pocSubPinned") && $("pocSubPinned").classList.contains("active");
+  if (isPinnedTab) {
+    signals = signals.filter((s) => s.pinned);
+  }
+  signals = signals
     // сортировка: ближайший уровень сверху (distance_pct по возрастанию)
     .slice()
     .sort((a, b) => (a.distance_pct || 0) - (b.distance_pct || 0))
@@ -2531,9 +2668,14 @@ function renderPocSignals(data) {
           : '<span style="color:var(--green)">в работе</span>';
     const dirCls = s.direction === "long" ? "LONG" : "SHORT";
     const dirText = s.direction === "long" ? "LONG" : "SHORT";
+    const isPinned = s.pinned;
+    const pinBtn = isPinned
+      ? `<button class="poc-pin" data-id="${esc(s.signal_id)}" title="Открепить">★</button>`
+      : `<button class="poc-pin" data-id="${esc(s.signal_id)}" title="Закрепить">☆</button>`;
     const action = pending
       ? `<button class="primary poc-confirm" data-id="${esc(s.signal_id)}" data-symbol="${esc(s.symbol)}">Подтвердить</button>`
       : "—";
+    const delBtn = `<button class="poc-del" data-id="${esc(s.signal_id)}" title="Удалить">✕</button>`;
     const distance = ((s.distance_pct || 0) * 100).toFixed(2) + "%";
     return `<tr>
       <td>${stateCell}</td>
@@ -2544,13 +2686,41 @@ function renderPocSignals(data) {
       <td>${distance}</td>
       <td class="muted" style="font-size:12px">${esc((s.windows || []).join(", "))}</td>
       <td class="time">${fmtClock(s.ts)}</td>
-      <td>${action}</td>
+      <td>${pinBtn}</td>
+      <td>${action} ${delBtn}</td>
     </tr>`;
   }).join("");
-  $("pocBody").innerHTML = rows || '<tr><td colspan="9" class="empty">Сигналов нет</td></tr>';
-  $("pocBody").querySelectorAll(".poc-confirm").forEach((btn) => {
-    btn.addEventListener("click", () => confirmPocSignal(btn.dataset.id, btn.dataset.symbol));
-  });
+  const colspan = isPinnedTab ? 10 : 10;
+  $("pocBody").innerHTML = rows || `<tr><td colspan="${colspan}" class="empty">Сигналов нет</td></tr>`;
+
+async function togglePocPin(signalId) {
+  try {
+    const isPinned = document.querySelector(`button.poc-pin[data-id="${esc(signalId)}"]`).textContent.trim() === "★";
+    const res = await fetch("/api/poc-signals/pin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ signal_id: signalId, pinned: !isPinned }),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    loadPocSignals();
+  } catch (err) {
+    toast("Не удалось закрепить: " + err.message, true);
+  }
+}
+
+async function deletePocSignal(signalId) {
+  if (!confirm("Удалить этот POC-сигнал?")) return;
+  try {
+    const res = await fetch("/api/poc-signals/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ signal_id: signalId }),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    loadPocSignals();
+  } catch (err) {
+    toast("Не удалось удалить: " + err.message, true);
+  }
 }
 
 async function confirmPocSignal(signalId, symbol) {
@@ -2584,15 +2754,120 @@ async function confirmPocSignal(signalId, symbol) {
 }
 
 async function clearPocSignals() {
-  if (!confirm("Удалить все POC-сигналы из списка?")) return;
+  if (!confirm("Удалить все POC-сигналы? Закреплённые останутся.")) return;
   try {
-    const res = await fetch("/api/poc-signals/clear", { method: "POST" });
+    const res = await fetch("/api/poc-signals/clear", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keep_pinned: true }),
+    });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
     toast("POC-сигналы очищены: " + data.cleared);
     loadPocSignals();
   } catch (err) {
     toast("Не удалось очистить POC-сигналы: " + err.message, true);
+  }
+}
+
+async function loadTrendSignals() {
+  try {
+    const res = await fetch("/api/trend-signals", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    $trendLastData = data;
+    renderTrendSignals(data);
+  } catch (err) {
+    $("trendBody").innerHTML =
+      `<tr><td colspan="9" class="empty">Ошибка: ${esc(err.message)}</td></tr>`;
+  }
+}
+
+function renderTrendSignals(data) {
+  const signals = (data.signals || []);
+  const isPinnedTab = $("trendSubPinned") && $("trendSubPinned").classList.contains("active");
+  const filtered = isPinnedTab ? signals.filter((s) => s.pinned) : signals;
+  // сортировка по времени (новые сверху)
+  filtered.sort((a, b) => new Date(b.found_at || 0) - new Date(a.found_at || 0));
+  const rows = filtered.map((s) => {
+    const isPinned = s.pinned;
+    const pinBtn = isPinned
+      ? `<button class="trend-pin" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" title="Открепить">★</button>`
+      : `<button class="trend-pin" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" title="Закрепить">☆</button>`;
+    const delBtn = `<button class="trend-del" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" title="Удалить">✕</button>`;
+    const detail = s.detail || {};
+    const detailParts = [];
+    for (const [k, v] of Object.entries(detail)) {
+      if (v !== null && v !== undefined && v !== "") detailParts.push(`${k}=${v}`);
+    }
+    const detailText = detailParts.join(" · ") || "—";
+    const score = s.score !== null && s.score !== undefined ? s.score.toFixed(1) : "—";
+    return `<tr>
+      <td>${esc(s.symbol)}</td>
+      <td><span class="badge ${s.side || "NEUTRAL"}">${esc(s.side || "NEUTRAL")}</span></td>
+      <td>${fmtPrice(s.price)}</td>
+      <td>${esc(s.screener)}</td>
+      <td>${score}</td>
+      <td>${pinBtn}</td>
+      <td class="time">${fmtClock(s.found_at)}</td>
+      <td class="muted" style="font-size:11px; max-width:200px; overflow:hidden; text-overflow:ellipsis;" title="${esc(detailText)}">${esc(detailText)}</td>
+      <td>${delBtn}</td>
+    </tr>`;
+  }).join("");
+  $("trendBody").innerHTML = rows || `<tr><td colspan="9" class="empty">Сигналов нет</td></tr>`;
+  $("trendBody").querySelectorAll(".trend-pin").forEach((btn) => {
+    btn.addEventListener("click", () => toggleTrendPin(btn.dataset.screener, btn.dataset.symbol));
+  });
+  $("trendBody").querySelectorAll(".trend-del").forEach((btn) => {
+    btn.addEventListener("click", () => deleteTrendSignal(btn.dataset.screener, btn.dataset.symbol));
+  });
+}
+
+async function toggleTrendPin(screener, symbol) {
+  try {
+    const btn = document.querySelector(`button.trend-pin[data-screener="${esc(screener)}"][data-symbol="${esc(symbol)}"]`);
+    const isPinned = btn.textContent.trim() === "★";
+    const res = await fetch("/api/signals/pin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ screener: screener, symbol: symbol, pinned: !isPinned }),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    loadTrendSignals();
+  } catch (err) {
+    toast("Не удалось закрепить: " + err.message, true);
+  }
+}
+
+async function deleteTrendSignal(screener, symbol) {
+  if (!confirm("Удалить этот тренд-сигнал?")) return;
+  try {
+    const res = await fetch("/api/signals/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ screener: screener, symbol: symbol }),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    loadTrendSignals();
+  } catch (err) {
+    toast("Не удалось удалить: " + err.message, true);
+  }
+}
+
+async function clearTrendSignals() {
+  if (!confirm("Удалить все тренд-сигналы? Закреплённые останутся.")) return;
+  try {
+    const res = await fetch("/api/signals/clear", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keep_pinned: true }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    toast("Тренд-сигналы очищены: " + data.cleared);
+    loadTrendSignals();
+  } catch (err) {
+    toast("Не удалось очистить тренд-сигналы: " + err.message, true);
   }
 }
 
@@ -2650,6 +2925,8 @@ async function saveScanMode() {
 
 $("pocRefresh").addEventListener("click", loadPocSignals);
 $("pocClear").addEventListener("click", clearPocSignals);
+$("trendRefresh").addEventListener("click", loadTrendSignals);
+$("trendClear").addEventListener("click", clearTrendSignals);
 $("autoTrade").addEventListener("change", toggleAutoTrade);
 $("pocScanNow").addEventListener("click", () => {
   post("/api/scan/yrovni");
@@ -2665,10 +2942,12 @@ loadImpulseSettings();
 loadRobotStatus();
 loadPositions();
 loadPocSignals();
+loadTrendSignals();
 loadScanMode();
 setInterval(loadPositions, 10000);
 setInterval(() => {
   if ($("contentPoc").classList.contains("active")) loadPocSignals();
+  if ($("contentTrendSignals").classList.contains("active")) loadTrendSignals();
 }, 10000);
 setInterval(() => {
   if ($("contentHealth").classList.contains("active")) loadHealth();
