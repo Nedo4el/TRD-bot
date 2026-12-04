@@ -1259,7 +1259,10 @@ def test_htf_cache_lives_until_next_bar(tmp_path: Path) -> None:
     assert calls == 1  # второй вызов — из кэша
     assert second == first
     assert len(second or []) == 3
-    assert flow._htf_cache_until_ms == last_closed + htf_ms * 2
+    # Кэш живёт до следующего закрытого бара плюс случайный разброс 0..20 с:
+    # так 10+ копий робота не бьют kline одновременно на границе часа.
+    assert last_closed + htf_ms * 2 <= flow._htf_cache_until_ms
+    assert flow._htf_cache_until_ms <= last_closed + htf_ms * 2 + 20_000
     assert flow._htf_cache_until_ms > now_ms
 
     flow._htf_cache_until_ms = 0  # как будто бар закрылся

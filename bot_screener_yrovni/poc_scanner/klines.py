@@ -13,6 +13,7 @@ from urllib.request import urlopen
 import pandas as pd
 
 from bot_screener_yrovni.poc_scanner.store import POCStore
+from core.bybit_client import shared_gate_wait
 from core.logger import get_logger
 
 logger = get_logger(__name__)
@@ -48,7 +49,14 @@ class RateLimiter:
 
 
 def _get_json(url: str, params: dict[str, Any], timeout: float) -> dict[str, Any]:
-    """GET с query-параметрами и разбором JSON-ответа."""
+    """GET с query-параметрами и разбором JSON-ответа.
+
+    Каждый запрос берёт слот в общем лимитере процессов (``api_gate.lock``),
+    иначе сканер POC своими 10 запр/с выбивает kline-лимит у роботов.
+    """
+    gate_wait = shared_gate_wait()
+    if gate_wait > 0:
+        time.sleep(gate_wait)
     full_url = f"{url}?{urlencode(params)}"
     try:
         with urlopen(full_url, timeout=timeout) as response:

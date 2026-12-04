@@ -37,6 +37,20 @@ _GATE_TS = PROJECT_ROOT / "data" / "api_gate.ts"
 _GATE_STALE_SEC = 5.0
 
 
+def _release_gate_lock() -> None:
+    """Снять lock-файл; на Windows удаление может кратко блокироваться другим
+    процессом, который как раз открывает файл. Повторяем, а не падаем.
+    """
+    for _ in range(50):
+        try:
+            _GATE_LOCK.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            time.sleep(0.002)
+        except OSError:
+            return
+
+
 def _gate_delay(spacing: float) -> float:
     """Зарезервировать слот в общем темпе процессов; вернуть паузу до него."""
     _GATE_LOCK.parent.mkdir(parents=True, exist_ok=True)
@@ -46,9 +60,13 @@ def _gate_delay(spacing: float) -> float:
         except FileExistsError:
             try:
                 if time.time() - _GATE_LOCK.stat().st_mtime > _GATE_STALE_SEC:
-                    _GATE_LOCK.unlink(missing_ok=True)
+                    _release_gate_lock()
             except OSError:
                 pass
+            time.sleep(0.005)
+            continue
+        except OSError:
+            # Файл занят чужим handle (Windows) — подождём и попробуем снова.
             time.sleep(0.005)
             continue
         try:
@@ -58,10 +76,13 @@ def _gate_delay(spacing: float) -> float:
                 next_at = 0.0
             now = time.time()
             slot = max(now, next_at)
-            _GATE_TS.write_text(f"{slot + spacing:.6f}", encoding="ascii")
+            try:
+                _GATE_TS.write_text(f"{slot + spacing:.6f}", encoding="ascii")
+            except OSError:
+                pass
         finally:
             os.close(fd)
-            _GATE_LOCK.unlink(missing_ok=True)
+            _release_gate_lock()
         return max(0.0, slot - now)
     return 0.0
 

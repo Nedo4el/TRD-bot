@@ -100,6 +100,9 @@ class OrderFlow:
         )
         self._htf_cache: list[Candle] | None = None
         self._htf_cache_until_ms: int = 0
+        # Разводим одновременные запросы HTF у всех копий робота: на закрытии
+        # часовой свечи 10+ процессов бьют kline в одну секунду (retCode 10006).
+        self._htf_jitter_ms = random.randint(0, 20_000)
         self._ws_position_flat = False
         self._last_pos_check = 0.0
         self._gate_logged: str | None = None
@@ -1318,7 +1321,7 @@ class OrderFlow:
         htf_ms = int(self.cfg.htf_timeframe) * 60_000
         self._htf_cache = closed
         # новый закрытый бар появится, когда закроется текущая формирующаяся
-        self._htf_cache_until_ms = candles[-1].open_time + htf_ms
+        self._htf_cache_until_ms = candles[-1].open_time + htf_ms + self._htf_jitter_ms
         return list(closed)
 
     async def _wait_position(self) -> Position | None:

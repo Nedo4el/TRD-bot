@@ -274,6 +274,8 @@
      .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
      .tab-content { display: none; }
      .tab-content.active { display: block; }
+      .tab-sub-content { display: none; }
+      .tab-sub-content.active { display: block; }
      .robots-table { width: 100%; border-collapse: collapse; }
      .robots-table thead th { background: var(--panel-2); color: var(--muted);
        text-align: left; font-size: 12px; font-weight: 600; padding: 11px 12px;
@@ -2530,6 +2532,10 @@ function renderPocSignals(data) {
   $("pocUpdated").textContent = "Обновлено: " + fmtClock(data.generated_at);
 
   let signals = (data.signals || []);
+  // Истёкшие сигналы остаются в истории, но в таблице не мешают: иначе по
+  // одной монете висит 3 строки (действующий + старые expired). Закреплённые
+  // показываем всегда — их пользователь держит руками.
+  signals = signals.filter((s) => s.state !== "expired" || s.pinned);
   // суб-вкладка "Избранные" — показываем только закреплённые
   const isPinnedTab = $("pocSubPinned") && $("pocSubPinned").classList.contains("active");
   if (isPinnedTab) {
