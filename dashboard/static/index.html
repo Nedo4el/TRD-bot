@@ -1943,7 +1943,18 @@ function renderCoinsList() {
     );
   } else if (coinsTab === "signals") {
     const sigMap = new Map();
+    // показываем только сигналы скринера, подходящего для этого робота
+    const screenerFor = {
+      robot_trend: "trend",
+      robot_yrovni_D: "yrovni",
+      robot_impulse: "impulse",
+      robot_krugloe: "krugloe",
+      robot_zakol: "zakonomer",
+      robot_flat: "flat",
+    };
+    const wantedScreener = screenerFor[coinsModalRobot] || null;
     (state.signals || []).forEach((s) => {
+      if (wantedScreener && s.screener !== wantedScreener) return;
       if (!sigMap.has(s.symbol)) sigMap.set(s.symbol, s);
     });
     items = Array.from(sigMap.values()).map((s) => {
