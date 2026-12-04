@@ -2514,7 +2514,11 @@ function renderPocSignals(data) {
     ? `· устарело: ${staleCount} (старше ${fmtDuration(data.active_stale_min)})`
     : "";
   $("pocUpdated").textContent = "Обновлено: " + fmtClock(data.generated_at);
-  const rows = (data.signals || []).map((s) => {
+  const rows = (data.signals || [])
+    // сортировка: ближайший уровень сверху (distance_pct по возрастанию)
+    .slice()
+    .sort((a, b) => (a.distance_pct || 0) - (b.distance_pct || 0))
+    .map((s) => {
     const pending = s.state === "pending";
     const expired = s.state === "expired";
     const stale = s.state === "active" && s.stale;
@@ -2528,7 +2532,7 @@ function renderPocSignals(data) {
     const dirCls = s.direction === "long" ? "LONG" : "SHORT";
     const dirText = s.direction === "long" ? "LONG" : "SHORT";
     const action = pending
-      ? `<button class="primary poc-confirm" data-id="${esc(s.signal_id)}">Подтвердить</button>`
+      ? `<button class="primary poc-confirm" data-id="${esc(s.signal_id)}" data-symbol="${esc(s.symbol)}">Подтвердить</button>`
       : "—";
     const distance = ((s.distance_pct || 0) * 100).toFixed(2) + "%";
     return `<tr>
@@ -2545,12 +2549,13 @@ function renderPocSignals(data) {
   }).join("");
   $("pocBody").innerHTML = rows || '<tr><td colspan="9" class="empty">Сигналов нет</td></tr>';
   $("pocBody").querySelectorAll(".poc-confirm").forEach((btn) => {
-    btn.addEventListener("click", () => confirmPocSignal(btn.dataset.id));
+    btn.addEventListener("click", () => confirmPocSignal(btn.dataset.id, btn.dataset.symbol));
   });
 }
 
-async function confirmPocSignal(signalId) {
+async function confirmPocSignal(signalId, symbol) {
   try {
+    // 1) подтверждаем сигнал в дашборде
     const res = await fetch("/api/poc-signals/confirm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -2558,8 +2563,21 @@ async function confirmPocSignal(signalId) {
     });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
-    toast("Сигнал подтверждён");
+
+    // 2) добавляем монету в робота уровней, чтобы он взял её под управление
+    const addRes = await fetch("/api/robots/robot_yrovni_D/symbols", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ add: [symbol] }),
+    });
+    const addData = await addRes.json();
+    if (!addRes.ok || !addData.ok) {
+      throw new Error(addData.error || addData.message || "HTTP " + addRes.status);
+    }
+
+    toast(`Сигнал подтверждён, ${symbol} добавлен в robot_yrovni_D`);
     loadPocSignals();
+    loadRobots();
   } catch (err) {
     toast("Не удалось подтвердить: " + err.message, true);
   }

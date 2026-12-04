@@ -128,15 +128,28 @@ class PocSignalStore:
         self._load()
 
     def add(self, payload: dict[str, Any]) -> tuple[PocSignalRecord, bool]:
-        """Принять сигнал; вернуть запись и признак «создан новый»."""
+        """Принять сигнал; вернуть запись и признак «создан новый».
+
+        На одну монету оставляем только один актуальный сигнал: если для
+        tego samego символа уже есть pending/active, старый помечается
+        expired, чтобы в дашборде не висело два сигнала рядом.
+        """
         signal_id = str(payload.get("signal_id") or "")
         existing = self._find(signal_id)
         if existing is not None:
             return existing, False
+        symbol = str(payload["symbol"]).upper()
+        # старые сигналы по тому же символу — в архив
+        for record in self._records:
+            if record.symbol == symbol and record.state in (
+                STATE_PENDING,
+                STATE_ACTIVE,
+            ):
+                record.state = STATE_EXPIRED
         auto = AutoTradeFlag.load().auto_trade
         record = PocSignalRecord(
             signal_id=signal_id,
-            symbol=str(payload["symbol"]).upper(),
+            symbol=symbol,
             direction=str(payload["direction"]).lower(),
             entry_price=float(payload["entry_price"]),
             price=float(payload.get("price", 0.0)),
