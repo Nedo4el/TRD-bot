@@ -749,12 +749,12 @@ def test_processed_signals_dedupe_and_persist(tmp_path: Path) -> None:
     processed.add("s1")
 
     assert "s1" in processed
-    assert json.loads(path.read_text(encoding="utf-8")) == ["s1"]
+    assert json.loads(path.read_text(encoding="utf-8"))["ids"] == ["s1"]
 
     reloaded = ProcessedSignals(path)
     assert "s1" in reloaded
     reloaded.add("s1")
-    assert json.loads(path.read_text(encoding="utf-8")) == ["s1"]
+    assert json.loads(path.read_text(encoding="utf-8"))["ids"] == ["s1"]
 
 
 def test_processed_signals_keeps_last_thousand(tmp_path: Path) -> None:
@@ -765,7 +765,7 @@ def test_processed_signals_keeps_last_thousand(tmp_path: Path) -> None:
     for index in range(MAX_PROCESSED + 5):
         processed.add(f"sig-{index}")
 
-    stored = json.loads(path.read_text(encoding="utf-8"))
+    stored = json.loads(path.read_text(encoding="utf-8"))["ids"]
     assert len(stored) == MAX_PROCESSED
     assert "sig-0" not in stored
     assert f"sig-{MAX_PROCESSED + 4}" in stored
@@ -781,6 +781,64 @@ def test_processed_signals_discard_allows_rearm(tmp_path: Path) -> None:
     assert "BTCUSDT:50.0:short:2" not in processed
     assert processed.discard("BTCUSDT:50.0:short:2") is False
     assert ProcessedSignals(path)._ids == []
+
+
+def test_processed_signals_retry_after_funding(tmp_path: Path) -> None:
+    """Сигнал, пропущенный по фандингу, повторяется после funding_ts и переживает рестарт."""
+    path = tmp_path / "processed.json"
+    processed = ProcessedSignals(path)
+    processed.add("XLMUSDT:1.0:long:1")
+
+    processed.defer("XLMUSDT:1.0:long:1", retry_at=1_700_000_300.0)
+
+    assert processed.retry_due("XLMUSDT:1.0:long:1", now=1_700_000_200.0) is False
+    assert processed.retry_due("XLMUSDT:1.0:long:1", now=1_700_000_301.0) is True
+
+    reloaded = ProcessedSignals(path)
+    assert reloaded.retry_due("XLMUSDT:1.0:long:1", now=1_700_000_301.0) is True
+
+    reloaded.clear_retry("XLMUSDT:1.0:long:1")
+    assert reloaded.retry_due("XLMUSDT:1.0:long:1", now=1_700_000_301.0) is False
+
+
+def test_funding_skip_reports_retry_time(tmp_path: Path) -> None:
+    """Пропуск по фандингу запоминает время, когда сигнал проверить снова."""
+    clock = Clock()
+    funding_ts = clock.now + 60.0
+    strategy = make_strategy(FakeBroker(funding_ts=funding_ts), tmp_path, clock)
+
+    orders = run(strategy.on_poc_signal(make_signal()))
+
+    assert orders == []
+    assert strategy.skip_retry_at() == funding_ts
+
+
+def test_handle_signal_requeues_signal_after_retry(tmp_path: Path) -> None:
+    """После funding_ts handle_signal снова ставит сигнал в очередь."""
+    processed = ProcessedSignals(tmp_path / "processed.json")
+    log = JsonlLogger(tmp_path / "strategy.jsonl", dry_run=True)
+    signal = make_signal()
+    payload = {
+        "type": "POC_REACHED",
+        "signal_id": signal.signal_id,
+        "symbol": signal.symbol,
+        "poc_price": signal.poc_price,
+        "side_hint": signal.side_hint,
+        "current_price": signal.current_price,
+        "confidence": signal.confidence,
+    }
+
+    async def scenario() -> tuple[bool, bool]:
+        queue: asyncio.Queue[PocSignal] = asyncio.Queue()
+        first = await handle_signal(payload, queue, processed, log)
+        processed.defer(signal.signal_id, retry_at=time.time() - 1)
+        second = await handle_signal(payload, queue, processed, log)
+        return first, second
+
+    first, second = run(scenario())
+
+    assert first is True
+    assert second is True
 
 
 def test_still_approaching_checks_side_and_distance() -> None:

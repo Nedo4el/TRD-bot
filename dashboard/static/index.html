@@ -410,7 +410,7 @@
     <div class="spacer"></div>
     <div class="controls">
       <span class="badge off" id="robotBadge" title="Тренд-робот">Робот: стоп</span>
-      <button id="newSignalsBtn" title="Открыть окно запуска робота">Новые сигналы</button>
+      <button id="newSignalsBtn" title="Открыть окно запуска робота вручную">Запуск робота</button>
       <button id="addCoinBtn" title="Добавить монету любому роботу">＋ Монета к роботу</button>
       <span class="muted" id="updated">—</span>
       <select id="interval" title="Автообновление">
@@ -921,7 +921,7 @@
 
 <div class="modal-overlay" id="robotModal">
   <div class="modal" style="width: min(880px, 94vw);">
-    <h3 id="robotModalTitle">Новые сигналы — запуск робота</h3>
+    <h3 id="robotModalTitle">Запуск робота</h3>
     <div class="coin-tabs">
       <button class="coin-tab-btn active" data-robot-tab="all">Все скринеры</button>
       <button class="coin-tab-btn" data-robot-tab="trend">Тренд EMA/ADX</button>
@@ -1283,7 +1283,6 @@ async function load() {
     fillScreenerFilter();
     render();
     updateNewSignalsBtn();
-    maybeAutoPopup();
   } catch (err) {
     $("liveDot").className = "dot off";
     $("updated").textContent = "нет связи с сервером";
@@ -1484,7 +1483,7 @@ function closeImpulseModal() {
 }
 
 // ==================== Тренд-робот ====================
-// Робот, который запускается из окна «Новые сигналы»: сейчас привязан только тренд.
+// Робот, который запускается из окна «Запуск робота»: сейчас привязан только тренд.
 const TREND_ROBOT = "robot_trend";
 const ROBOT_BY_TAB = { trend: TREND_ROBOT, yrovni: "robot_yrovni_D" };
 const SCREENER_ROBOT = {
@@ -1536,7 +1535,7 @@ function newSignalsCount() {
 
 function updateNewSignalsBtn() {
   const n = newSignalsCount();
-  $("newSignalsBtn").textContent = n > 0 ? `Новые сигналы (${n})` : "Новые сигналы";
+  $("newSignalsBtn").textContent = n > 0 ? `Запуск робота (${n})` : "Запуск робота";
 }
 
 function renderRobotModal() {
@@ -1556,7 +1555,7 @@ function renderRobotModal() {
     ? state.signals.filter((s) => s.screener === filter)
     : state.signals;
   const titles = {
-    all: "Новые сигналы — запуск робота",
+    all: "Запуск робота",
     trend: "Тренд EMA/ADX — запуск робота",
     impulse: "Импульс — запуск робота",
     klin: "Сжатие (клин) — запуск робота",
@@ -1704,12 +1703,6 @@ async function stopCurrentRobot() {
   }
 }
 
-function maybeAutoPopup() {
-  if (!primed) return;
-  if ($("robotModal").classList.contains("show")) return;
-  if (newSignalsCount() > 0) openRobotModal();
-}
-
 async function post(url) {
   try {
     const res = await fetch(url, { method: "POST" });
@@ -1724,7 +1717,6 @@ async function post(url) {
 
 function scanOne(name) {
   post("/api/scan/" + encodeURIComponent(name));
-  if (name === "trend") waitTrendScanAndOpenModal();
 }
 
 async function stopScan(name) {
@@ -1740,31 +1732,6 @@ async function stopScan(name) {
   } catch (err) {
     toast("Не удалось остановить: " + err.message, true);
   }
-}
-
-function waitTrendScanAndOpenModal() {
-  const before =
-    (state.screeners.find((x) => x.name === "trend") || {}).last_run_at || "";
-  const started = Date.now();
-  const poll = setInterval(async () => {
-    try {
-      const res = await fetch("/api/signals", { cache: "no-store" });
-      const s = await res.json();
-      const t = s.screeners.find((x) => x.name === "trend");
-      if (t && !t.running && t.last_run_at && t.last_run_at !== before) {
-        clearInterval(poll);
-        state = s;
-        render();
-        updateNewSignalsBtn();
-        openRobotModal("trend");
-        return;
-      }
-    } catch { /* ignore */ }
-    if (Date.now() - started > 180000) {
-      clearInterval(poll);
-      toast("Скан «Тренд EMA/ADX» не завершился — окно не открыто", true);
-    }
-  }, 2000);
 }
 
 async function openTiger(symbol) {

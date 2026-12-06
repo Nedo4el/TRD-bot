@@ -494,6 +494,7 @@ class LevelStrategy:
         self._positions: dict[str, PositionState] = {}
         self._last_exit_ts: dict[str, float] = {}
         self._blocked: dict[str, str] = {}
+        self._last_skip_retry_at: float | None = None
         self._stats = self._load_daily() or DailyStats(day=self._day(self._clock()))
 
     # ------------------------------------------------------------- доступ ---
@@ -513,12 +514,17 @@ class LevelStrategy:
         """Запретить новые входы по символу до перезапуска процесса."""
         self._blocked[symbol.upper()] = reason
 
+    def skip_retry_at(self) -> float | None:
+        """Unix-время повтора сигнала, пропущенного из-за фандинга."""
+        return self._last_skip_retry_at
+
     # -------------------------------------------------------------- вход ---
 
     async def on_poc_signal(self, signal: PocSignal) -> list[LimitOrder]:
         """Обработать сигнал POC: проверить фильтры и выставить три лимитки."""
         cfg = self._config.for_symbol(signal.symbol)
         now = self._clock()
+        self._last_skip_retry_at = None
         self._reset_daily(now)
         self._stats.signals_received += 1
         self._save_daily()
@@ -534,6 +540,8 @@ class LevelStrategy:
 
         reason, extra = await self._skip_reason(signal, cfg, now)
         if reason is not None:
+            if reason == "funding_window":
+                self._last_skip_retry_at = float(extra.get("next_funding_ts") or 0.0)
             self._stats.signals_skipped += 1
             self._save_daily()
             self._log.log(

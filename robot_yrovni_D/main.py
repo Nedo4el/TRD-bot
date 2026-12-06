@@ -56,6 +56,8 @@ class ProcessedSignals:
 
     def __init__(self, path: Path) -> None:
         self._path = path
+        # Отложенные повторы: id → unix-время, когда сигнал проверить снова.
+        self._retry_at: dict[str, float] = {}
         self._ids: list[str] = self._load()
 
     def __contains__(self, signal_id: str) -> bool:
@@ -66,7 +68,26 @@ class ProcessedSignals:
             return
         self._ids.append(signal_id)
         self._ids = self._ids[-MAX_PROCESSED:]
+        self._retry_at.pop(signal_id, None)
         self._save()
+
+    def defer(self, signal_id: str, retry_at: float) -> None:
+        """Повторить обработку сигнала после указанного времени."""
+        if signal_id in self._ids:
+            self._retry_at[signal_id] = retry_at
+            self._save()
+
+    def retry_due(self, signal_id: str, now: float | None = None) -> bool:
+        """Пора ли повторить отложенный сигнал."""
+        retry_at = self._retry_at.get(signal_id)
+        if retry_at is None:
+            return False
+        return (time.time() if now is None else now) >= retry_at
+
+    def clear_retry(self, signal_id: str) -> None:
+        """Снять пометку повтора: сигнал обработан окончательно."""
+        if self._retry_at.pop(signal_id, None) is not None:
+            self._save()
 
     def discard_prefix(self, prefix: str) -> int:
         """Забыть сигналы с id по префиксу; вернуть, сколько забыто."""
@@ -74,11 +95,17 @@ class ProcessedSignals:
         removed = len(self._ids) - len(kept)
         if removed:
             self._ids = kept
+            self._retry_at = {
+                key: value
+                for key, value in self._retry_at.items()
+                if not key.startswith(prefix)
+            }
             self._save()
         return removed
 
     def discard(self, signal_id: str) -> bool:
         """Забыть один сигнал: поллер сможет выставить по нему сетку заново."""
+        self._retry_at.pop(signal_id, None)
         if signal_id not in self._ids:
             return False
         self._ids.remove(signal_id)
@@ -90,6 +117,12 @@ class ProcessedSignals:
             raw = json.loads(self._path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return []
+        if isinstance(raw, dict):
+            self._retry_at = {
+                str(key): float(value)
+                for key, value in (raw.get("retry_at") or {}).items()
+            }
+            raw = raw.get("ids")
         if not isinstance(raw, list):
             return []
         return [str(item) for item in raw][-MAX_PROCESSED:]
@@ -98,7 +131,8 @@ class ProcessedSignals:
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             temp = self._path.with_suffix(".tmp")
-            temp.write_text(json.dumps(self._ids), encoding="utf-8")
+            payload = {"ids": self._ids, "retry_at": self._retry_at}
+            temp.write_text(json.dumps(payload), encoding="utf-8")
             temp.replace(self._path)
         except OSError as exc:
             logger.warning("Список обработанных сигналов не сохранён: %s", exc)
@@ -183,7 +217,9 @@ async def handle_signal(
         )
         return False
     if signal.signal_id in processed:
-        return False
+        if not processed.retry_due(signal.signal_id):
+            return False
+        processed.discard(signal.signal_id)
     processed.add(signal.signal_id)
     await queue.put(signal)
     return True
@@ -287,6 +323,7 @@ async def poll_dashboard(
 async def consume_signals(
     strategy: LevelStrategy,
     queue: asyncio.Queue[PocSignal],
+    processed: ProcessedSignals,
     log: JsonlLogger,
 ) -> None:
     """Обрабатывать сигналы из очереди до остановки."""
@@ -294,6 +331,17 @@ async def consume_signals(
         signal = await queue.get()
         try:
             await strategy.on_poc_signal(signal)
+            retry_at = strategy.skip_retry_at()
+            if retry_at is not None:
+                processed.defer(signal.signal_id, retry_at + 1.0)
+                logger.info(
+                    "%s: сигнал %s пропущен по фандингу — повторим после %.0f",
+                    signal.symbol,
+                    signal.signal_id,
+                    retry_at,
+                )
+            else:
+                processed.clear_retry(signal.signal_id)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -674,7 +722,7 @@ async def run(config: LevelConfig) -> None:
         )
 
     tasks = [
-        asyncio.create_task(consume_signals(strategy, queue, log)),
+        asyncio.create_task(consume_signals(strategy, queue, processed, log)),
         asyncio.create_task(tick_loop(strategy, broker, log, config)),
         asyncio.create_task(poll_dashboard(config, queue, processed, log)),
     ]
