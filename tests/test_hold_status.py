@@ -45,8 +45,8 @@ def test_build_hold_status_generic_robot(tmp_path: Path, monkeypatch) -> None:
     assert payload["symbols"][0]["running"] is True
 
 
-def test_yrovni_skipped_reason_is_past_tense(tmp_path: Path, monkeypatch) -> None:
-    """Пропущенный сигнал показывается как «пропущен», а не «ждёт сейчас»."""
+def test_yrovni_funding_skip_says_retry(tmp_path: Path, monkeypatch) -> None:
+    """Пропуск по фандингу показывается как «отложен — повторим», а не «ждёт сейчас»."""
     logs = tmp_path / "logs"
     logs.mkdir()
     event = {
@@ -66,8 +66,9 @@ def test_yrovni_skipped_reason_is_past_tense(tmp_path: Path, monkeypatch) -> Non
 
     row = hold_status._yrovni_row("BTCUSDT", status, {"BTCUSDT": {"state": "active"}})
 
-    assert row["reason"].startswith("сигнал пропущен")
-    assert "финансирования" in row["reason"]
+    assert row["reason"].startswith("сигнал отложен")
+    assert "фандинг" in row["reason"]
+    assert "повторим" in row["reason"]
 
 
 def test_build_hold_status_marks_stopped_symbol(tmp_path: Path, monkeypatch) -> None:
