@@ -23,6 +23,7 @@ from starlette.routing import Route
 from dashboard import tiger
 from dashboard.config import DashboardConfig
 from dashboard.health import build_robot_health
+from dashboard.hold_status import build_hold_status
 from dashboard.poc_signals import AutoTradeFlag, PocSignalStore
 from dashboard.positions import close_robot_position, list_open_positions
 from dashboard.robots import (
@@ -103,12 +104,16 @@ async def api_signal_pin(request: Request) -> JSONResponse:
     except ValueError:
         return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
     if not isinstance(body, dict):
-        return JSONResponse({"ok": False, "error": "JSON object required"}, status_code=400)
+        return JSONResponse(
+            {"ok": False, "error": "JSON object required"}, status_code=400
+        )
     screener = str(body.get("screener", "")).strip()
     symbol = str(body.get("symbol", "")).strip().upper()
     pinned = bool(body.get("pinned", False))
     if not screener or not symbol:
-        return JSONResponse({"ok": False, "error": "screener и symbol обязательны"}, status_code=400)
+        return JSONResponse(
+            {"ok": False, "error": "screener и symbol обязательны"}, status_code=400
+        )
     store: SignalStore = request.app.state.store
     ok = store.pin_signal(screener, symbol, pinned)
     if not ok:
@@ -123,11 +128,15 @@ async def api_signal_delete(request: Request) -> JSONResponse:
     except ValueError:
         return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
     if not isinstance(body, dict):
-        return JSONResponse({"ok": False, "error": "JSON object required"}, status_code=400)
+        return JSONResponse(
+            {"ok": False, "error": "JSON object required"}, status_code=400
+        )
     screener = str(body.get("screener", "")).strip()
     symbol = str(body.get("symbol", "")).strip().upper()
     if not screener or not symbol:
-        return JSONResponse({"ok": False, "error": "screener и symbol обязательны"}, status_code=400)
+        return JSONResponse(
+            {"ok": False, "error": "screener и symbol обязательны"}, status_code=400
+        )
     store: SignalStore = request.app.state.store
     ok = store.delete_signal(screener, symbol)
     if not ok:
@@ -139,7 +148,9 @@ async def api_trend_signals(request: Request) -> JSONResponse:
     """Только тренд-сигналы (скринер 'trend')."""
     store: SignalStore = request.app.state.store
     snapshot = store.snapshot()
-    trend_signals = [s for s in snapshot.get("signals", []) if s.get("screener") == "trend"]
+    trend_signals = [
+        s for s in snapshot.get("signals", []) if s.get("screener") == "trend"
+    ]
     return JSONResponse(
         {"ok": True, "signals": trend_signals, "count": len(trend_signals)},
         headers=_NO_CACHE,
@@ -241,11 +252,15 @@ async def api_poc_signal_pin(request: Request) -> JSONResponse:
     except ValueError:
         return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
     if not isinstance(body, dict):
-        return JSONResponse({"ok": False, "error": "JSON object required"}, status_code=400)
+        return JSONResponse(
+            {"ok": False, "error": "JSON object required"}, status_code=400
+        )
     signal_id = str(body.get("signal_id", "")).strip()
     pinned = bool(body.get("pinned", False))
     if not signal_id:
-        return JSONResponse({"ok": False, "error": "signal_id обязателен"}, status_code=400)
+        return JSONResponse(
+            {"ok": False, "error": "signal_id обязателен"}, status_code=400
+        )
     store: PocSignalStore = request.app.state.poc_signals
     ok = store.pin_signal(signal_id, pinned)
     if not ok:
@@ -260,10 +275,14 @@ async def api_poc_signal_delete(request: Request) -> JSONResponse:
     except ValueError:
         return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
     if not isinstance(body, dict):
-        return JSONResponse({"ok": False, "error": "JSON object required"}, status_code=400)
+        return JSONResponse(
+            {"ok": False, "error": "JSON object required"}, status_code=400
+        )
     signal_id = str(body.get("signal_id", "")).strip()
     if not signal_id:
-        return JSONResponse({"ok": False, "error": "signal_id обязателен"}, status_code=400)
+        return JSONResponse(
+            {"ok": False, "error": "signal_id обязателен"}, status_code=400
+        )
     store: PocSignalStore = request.app.state.poc_signals
     ok = store.delete_signal(signal_id)
     if not ok:
@@ -763,6 +782,23 @@ async def api_trend_status(request: Request) -> JSONResponse:
     )
 
 
+async def api_hold_status(request: Request) -> JSONResponse:
+    """Почему робот не входит: причина ожидания по каждой монете."""
+    robot = request.query_params.get("robot", "").strip()
+    if not robot:
+        return JSONResponse({"ok": False, "error": "robot обязателен"}, status_code=400)
+    statuses = get_all_robots_status()
+    current = next((s for s in statuses if s.name == robot), None)
+    if current is None:
+        return JSONResponse(
+            {"ok": False, "error": f"робот {robot} не найден"}, status_code=404
+        )
+    poc_store = getattr(request.app.state, "poc_signals", None)
+    latest = poc_store.latest_by_symbol() if poc_store is not None else {}
+    payload = build_hold_status(robot, current, latest)
+    return JSONResponse(payload, headers=_NO_CACHE)
+
+
 async def api_open_tiger(request: Request) -> JSONResponse:
     """Открыть инструмент в терминале Tiger Trade через его локальный API."""
     config: DashboardConfig = request.app.state.config
@@ -832,6 +868,7 @@ def create_app() -> Starlette:
         Route("/api/positions", api_positions),
         Route("/api/positions/close", api_positions_close, methods=["POST"]),
         Route("/api/robot-health", api_robot_health),
+        Route("/api/hold-status", api_hold_status),
         Route("/api/trend-status", api_trend_status),
         Route("/api/health", api_health),
         Route("/api/settings/all", api_settings_all_get),
