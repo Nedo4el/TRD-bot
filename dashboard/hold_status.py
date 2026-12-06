@@ -240,7 +240,7 @@ def _yrovni_row(
     elif signal_state == "active":
         action = str((event or {}).get("action") or "")
         if action == "SIGNAL_SKIPPED":
-            reason = detail
+            reason = f"сигнал пропущен: {detail} — ждём новый"
         elif signal.get("stale"):
             reason = "последний POC-сигнал устарел — новых нет"
         else:

@@ -168,6 +168,8 @@
   .card .rows .k { color: var(--muted); }
   .card .err { color: var(--red); font-size: 12px; word-break: break-word; }
   .card button { width: 100%; margin-top: 6px; }
+  .card button.stop { border-color: rgba(255, 92, 108, .55); color: var(--red); }
+  .card button.stop:hover { background: rgba(255, 92, 108, .16); border-color: var(--red); }
   .pulse {
     width: 9px; height: 9px; border-radius: 50%; background: var(--accent);
     animation: pulse 1s infinite;
@@ -1186,17 +1188,22 @@ function fmtDur(sec) {
 }
 
 function scanProgressHtml(s) {
-  if (!s.running) return "";
+  if (!s.running) {
+    if (!s.scanned) return "";
+    const dur = s.duration_sec != null ? ` за ${s.duration_sec.toFixed(1)} с` : "";
+    return `<div class="scan-line"><span>проверено ${s.scanned} монет${dur}</span></div>`;
+  }
   const pr = s.progress;
   if (!pr || !pr.total) {
     return `<div class="scan-line"><span>подготовка: сбор списка монет…</span></div>`;
   }
   const pct = Math.max(0, Math.min(100, pr.percent || 0));
   const eta = pr.eta_sec != null ? `осталось ~${fmtDur(pr.eta_sec)}` : "оценка…";
+  const elapsed = pr.elapsed_sec != null ? fmtDur(pr.elapsed_sec) : "0 с";
   return `<div class="scan-progress">
     <div class="bar"><span style="width:${pct}%"></span></div>
     <div class="scan-line">
-      <span>${pr.done} / ${pr.total} монет</span><span>${eta}</span>
+      <span>${pr.done} / ${pr.total} монет · прошло ${elapsed}</span><span>${eta}</span>
     </div>
   </div>`;
 }
@@ -1230,10 +1237,14 @@ function renderCards() {
       ${s.error ? `<div class="err">${esc(s.error)}</div>` : ""}
       <button data-scan="${esc(s.name)}" ${s.running ? "disabled" : ""}>
         ${s.running ? "Сканирует…" : "Сканировать"}</button>
+      ${s.running ? `<button class="stop" data-stop="${esc(s.name)}">Остановить</button>` : ""}
     </div>`;
   }).join("");
   cards.querySelectorAll("button[data-scan]").forEach((btn) => {
     btn.addEventListener("click", () => scanOne(btn.dataset.scan));
+  });
+  cards.querySelectorAll("button[data-stop]").forEach((btn) => {
+    btn.addEventListener("click", () => stopScan(btn.dataset.stop));
   });
 }
 
@@ -1714,6 +1725,21 @@ async function post(url) {
 function scanOne(name) {
   post("/api/scan/" + encodeURIComponent(name));
   if (name === "trend") waitTrendScanAndOpenModal();
+}
+
+async function stopScan(name) {
+  try {
+    const res = await fetch(
+      "/api/scan/" + encodeURIComponent(name) + "/stop",
+      { method: "POST" }
+    );
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    toast("Сканирование остановлено");
+    setTimeout(load, 400);
+  } catch (err) {
+    toast("Не удалось остановить: " + err.message, true);
+  }
 }
 
 function waitTrendScanAndOpenModal() {

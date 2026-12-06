@@ -357,6 +357,56 @@ def test_scheduler_clears_progress_after_run(
     assert seen and seen[0] is not None
     assert seen[0]["done"] == 2
     assert progress.snapshot("impulse") is None
+    assert store.snapshot()["screeners"][0]["scanned"] == 2
+
+
+def test_scheduler_cancel_stops_running_scan(
+    store: SignalStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Остановка сканирования отменяет прогон и снимает флаг running."""
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+    calls = 0
+
+    async def slow_scan(spec: ScreenerSpec) -> list[Signal]:
+        nonlocal calls
+        calls += 1
+        started.set()
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+        return []
+
+    async def wait_finished() -> None:
+        for _ in range(200):
+            if not store.snapshot()["screeners"][0]["running"]:
+                return
+            await asyncio.sleep(0.01)
+        raise AssertionError("скринер остался в состоянии running")
+
+    monkeypatch.setitem(scheduler_module.ADAPTERS, "impulse", slow_scan)
+    scheduler = Scheduler([_spec()], store, DashboardConfig(enabled=("impulse",)))
+
+    async def run() -> None:
+        scheduler.start()
+        try:
+            await scheduler.trigger("impulse")
+            await asyncio.wait_for(started.wait(), 2.0)
+            # Повторный триггер не должен перезапустить скан после отмены.
+            await scheduler.trigger("impulse")
+            assert scheduler.cancel("impulse") is True
+            await asyncio.wait_for(cancelled.wait(), 2.0)
+            await wait_finished()
+            await asyncio.sleep(0.05)
+            assert calls == 1
+            assert scheduler.cancel("impulse") is False
+        finally:
+            await scheduler.stop()
+
+    asyncio.run(run())
 
 
 def test_settings_defaults_and_roundtrip(
@@ -691,6 +741,29 @@ def test_settings_api_endpoints(
     assert loaded.sort_mode == "turnover_desc"
 
 
+def test_scan_stop_endpoint() -> None:
+    """POST /api/scan/{name}/stop: остановка только у активного скана."""
+    from types import SimpleNamespace
+
+    from dashboard.server import api_scan_stop
+
+    class FakeScheduler:
+        def cancel(self, name: str) -> bool:
+            return name == "impulse"
+
+    app = SimpleNamespace(
+        state=SimpleNamespace(scheduler=FakeScheduler()),
+    )
+    request: Any = SimpleNamespace(app=app, path_params={"name": "impulse"})
+
+    resp = asyncio.run(api_scan_stop(request))
+    assert json.loads(resp.body)["ok"] is True
+
+    request.path_params["name"] = "klin"
+    resp2 = asyncio.run(api_scan_stop(request))
+    assert resp2.status_code == 409
+
+
 def test_fetcher_retries_rate_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -966,9 +1039,7 @@ def test_per_symbol_paths_and_env(
     assert env["STATE_FILE"] == str(Path("data/state_SOLUSDT.json"))
     assert env["LOG_FILE"] == str(Path("logs/robot_trend_SOLUSDT.log"))
     assert env["KILL_SWITCH"] == str(Path("data/robot_trend_SOLUSDT.kill"))
-    assert env["PROCESSED_FILE"] == str(
-        Path("data/robot_trend_processed_SOLUSDT.json")
-    )
+    assert env["PROCESSED_FILE"] == str(Path("data/robot_trend_processed_SOLUSDT.json"))
 
 
 def test_spawn_runs_robot_as_module(

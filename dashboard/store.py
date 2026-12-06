@@ -46,6 +46,7 @@ class ScreenerStatus:
     duration_sec: float | None = None
     next_run_at: str | None = None
     count: int = 0
+    scanned: int = 0
     error: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -136,6 +137,23 @@ class SignalStore:
             status.duration_sec = round(duration_sec, 1)
             status.next_run_at = next_run_at
             status.error = error[:500]
+        self._persist()
+
+    def set_scanned(self, name: str, scanned: int) -> None:
+        """Запомнить, сколько монет проверено в последнем прогоне."""
+        status = self._status.get(name)
+        if status is not None:
+            status.scanned = max(0, scanned)
+
+    def set_cancelled(self, name: str, duration_sec: float) -> None:
+        """Зафиксировать остановленный вручную прогон (сигналы не трогаем)."""
+        status = self._status.get(name)
+        if status is not None:
+            status.running = False
+            status.last_run_at = now_iso()
+            status.duration_sec = round(duration_sec, 1)
+            status.next_run_at = ""
+            status.error = None
         self._persist()
 
     def clear_signals(self, keep_pinned: bool = False) -> int:

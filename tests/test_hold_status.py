@@ -45,6 +45,31 @@ def test_build_hold_status_generic_robot(tmp_path: Path, monkeypatch) -> None:
     assert payload["symbols"][0]["running"] is True
 
 
+def test_yrovni_skipped_reason_is_past_tense(tmp_path: Path, monkeypatch) -> None:
+    """Пропущенный сигнал показывается как «пропущен», а не «ждёт сейчас»."""
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    event = {
+        "ts": "2026-12-06T07:55:04+00:00",
+        "action": "SIGNAL_SKIPPED",
+        "reason": "funding_window",
+        "extra": {"window_sec": 300.0, "next_funding_ts": 1796544000.0},
+    }
+    (logs / "strategy_BTCUSDT.jsonl").write_text(
+        json.dumps(event, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(hold_status, "PROJECT_ROOT", tmp_path)
+    status = RobotStatus(
+        name="robot_yrovni_D", running=True, symbol_pids={"BTCUSDT": 1}
+    )
+
+    row = hold_status._yrovni_row("BTCUSDT", status, {"BTCUSDT": {"state": "active"}})
+
+    assert row["reason"].startswith("сигнал пропущен")
+    assert "финансирования" in row["reason"]
+
+
 def test_build_hold_status_marks_stopped_symbol(tmp_path: Path, monkeypatch) -> None:
     """Незапущенный процесс по монете объясняет отсутствие ордеров."""
     monkeypatch.setattr(hold_status, "PROJECT_ROOT", tmp_path)

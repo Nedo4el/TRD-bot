@@ -365,6 +365,18 @@ async def api_scan_one(request: Request) -> JSONResponse:
     return JSONResponse({"ok": True, "screener": name})
 
 
+async def api_scan_stop(request: Request) -> JSONResponse:
+    """Остановить текущее сканирование одного скринера."""
+    scheduler: Scheduler = request.app.state.scheduler
+    name = request.path_params["name"]
+    if not scheduler.cancel(name):
+        return JSONResponse(
+            {"ok": False, "error": "скринер не сканирует"},
+            status_code=409,
+        )
+    return JSONResponse({"ok": True, "screener": name})
+
+
 async def api_health(request: Request) -> JSONResponse:
     """Проверка живости сервера."""
     return JSONResponse({"ok": True})
@@ -864,6 +876,7 @@ def create_app() -> Starlette:
         Route("/api/scan-mode", api_scan_mode_post, methods=["POST"]),
         Route("/api/scan", api_scan_all, methods=["POST"]),
         Route("/api/scan/{name}", api_scan_one, methods=["POST"]),
+        Route("/api/scan/{name}/stop", api_scan_stop, methods=["POST"]),
         Route("/api/open-tiger", api_open_tiger, methods=["POST"]),
         Route("/api/positions", api_positions),
         Route("/api/positions/close", api_positions_close, methods=["POST"]),

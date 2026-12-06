@@ -83,6 +83,7 @@ class Scheduler:
         self._semaphore = asyncio.Semaphore(config.concurrency)
         self._events = {spec.name: asyncio.Event() for spec in specs}
         self._tasks: list[asyncio.Task[None]] = []
+        self._active: dict[str, asyncio.Task[None]] = {}
         self._auto_task: asyncio.Task[None] | None = None
         self._last_auto = 0.0
         self._stopping = False
@@ -98,7 +99,7 @@ class Scheduler:
         self._stopping = True
         for event in self._events.values():
             event.set()
-        tasks = [*self._tasks]
+        tasks = [*self._tasks, *self._active.values()]
         if self._auto_task is not None:
             tasks.append(self._auto_task)
         for task in tasks:
@@ -133,12 +134,35 @@ class Scheduler:
                     await self.trigger(AUTO_SCREENER)
             await asyncio.sleep(self._poll_sec)
 
+    def cancel(self, name: str) -> bool:
+        """Остановить текущий прогон скринера (False — он не сканирует)."""
+        task = self._active.get(name)
+        if task is None or task.done():
+            return False
+        # Сбрасываем и отложенный запуск: иначе после отмены скан
+        # немедленно стартует снова по уже взведённому событию.
+        event = self._events.get(name)
+        if event is not None:
+            event.clear()
+        task.cancel()
+        logger.info("Запрошена остановка скринера %s", name)
+        return True
+
     async def _loop(self, spec: ScreenerSpec) -> None:
         event = self._events[spec.name]
         while not self._stopping:
             await event.wait()
             event.clear()
-            await self._run(spec)
+            task = asyncio.create_task(self._run(spec))
+            self._active[spec.name] = task
+            try:
+                await task
+            except asyncio.CancelledError:
+                if self._stopping:
+                    raise
+                logger.info("Скринер %s остановлен пользователем", spec.name)
+            finally:
+                self._active.pop(spec.name, None)
 
     async def _run(self, spec: ScreenerSpec) -> None:
         async with self._semaphore:
@@ -148,6 +172,11 @@ class Scheduler:
             scan = ADAPTERS[spec.name]
             try:
                 signals = await scan(spec)
+            except asyncio.CancelledError:
+                duration = time.monotonic() - started
+                logger.info("Скринер %s остановлен за %.1fс", spec.name, duration)
+                self._store.set_cancelled(spec.name, duration)
+                raise
             except Exception as exc:
                 duration = time.monotonic() - started
                 logger.exception("Скринер %s завершился ошибкой", spec.name)
@@ -169,6 +198,9 @@ class Scheduler:
                 if spec.live_signals:
                     self._feed_poc(signals)
             finally:
+                snap = progress.snapshot(spec.name)
+                if snap and snap["total"]:
+                    self._store.set_scanned(spec.name, snap["total"])
                 progress.clear(spec.name)
 
     def _feed_poc(self, signals: list[Signal]) -> None:
