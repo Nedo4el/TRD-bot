@@ -50,6 +50,7 @@ def poc_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> PocSignalStore
     monkeypatch.setattr(poc_module, "DATA_DIR", tmp_path)
     monkeypatch.setattr(poc_module, "POC_SIGNALS_FILE", tmp_path / "poc_signals.json")
     monkeypatch.setattr(poc_module, "AUTO_TRADE_FILE", tmp_path / "auto_trade.json")
+    monkeypatch.setattr(poc_module, "_managed_symbols", lambda: frozenset())
     return PocSignalStore()
 
 

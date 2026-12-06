@@ -17,6 +17,7 @@ from typing import Any
 
 from core.logger import get_logger
 from dashboard.config import DATA_DIR
+from dashboard.robots import get_robot_symbols
 from dashboard.store import now_iso
 
 logger = get_logger(__name__)
@@ -95,6 +96,11 @@ class AutoTradeFlag:
         temp.replace(AUTO_TRADE_FILE)
 
 
+def _managed_symbols() -> frozenset[str]:
+    """Монеты robot_yrovni_D: их POC-сигналы торгуются без подтверждения."""
+    return frozenset(get_robot_symbols("robot_yrovni_D"))
+
+
 @dataclass(slots=True)
 class PocSignalRecord:
     """Принятый сигнал скринера и его состояние в дашборде."""
@@ -148,6 +154,7 @@ class PocSignalStore:
             ):
                 record.state = STATE_EXPIRED
         auto = AutoTradeFlag.load().auto_trade
+        managed = symbol in _managed_symbols()
         record = PocSignalRecord(
             signal_id=signal_id,
             symbol=symbol,
@@ -158,7 +165,7 @@ class PocSignalStore:
             zone_pct=float(payload.get("zone_pct", 0.10)),
             ts=str(payload.get("ts", "")),
             received_at=now_iso(),
-            state=STATE_ACTIVE if auto else STATE_PENDING,
+            state=STATE_ACTIVE if auto or managed else STATE_PENDING,
             members=[float(price) for price in payload.get("members", [])],
             windows=[str(name) for name in payload.get("windows", [])],
             volume=float(payload.get("volume", 0.0)),
@@ -225,7 +232,9 @@ class PocSignalStore:
 
     def snapshot(self) -> dict[str, Any]:
         """Снимок для дашборда: флаг режима, счётчики и список сигналов."""
-        if self._expire_pending():
+        changed = self._activate_managed()
+        changed = self._expire_pending() or changed
+        if changed:
             self._persist()
         stale_min = _active_stale_minutes()
         limit = datetime.now(timezone.utc) - timedelta(minutes=stale_min)
@@ -259,7 +268,9 @@ class PocSignalStore:
 
         Записи хранятся новыми первыми, поэтому первая встреченная — свежайшая.
         """
-        if self._expire_pending():
+        changed = self._activate_managed()
+        changed = self._expire_pending() or changed
+        if changed:
             self._persist()
         stale_min = _active_stale_minutes()
         limit = datetime.now(timezone.utc) - timedelta(minutes=stale_min)
@@ -275,6 +286,29 @@ class PocSignalStore:
                 "direction": item.direction,
             }
         return latest
+
+    def _activate_managed(self) -> bool:
+        """Pending-сигналы монет робота уровней перевести в active.
+
+        Правило: монета, добавленная в робота, торгуется сразу — ручное
+        подтверждение нужно только для монет вне его списка.
+        """
+        managed = _managed_symbols()
+        if not managed:
+            return False
+        changed = False
+        for record in self._records:
+            if record.state != STATE_PENDING or record.symbol not in managed:
+                continue
+            record.state = STATE_ACTIVE
+            record.confirmed_at = record.confirmed_at or now_iso()
+            changed = True
+            logger.info(
+                "POC-сигнал %s авто-подтверждён: %s в robot_yrovni_D",
+                record.signal_id,
+                record.symbol,
+            )
+        return changed
 
     def _expire_pending(self) -> bool:
         """Пометить устаревшие pending как expired; вернуть, были ли изменения."""

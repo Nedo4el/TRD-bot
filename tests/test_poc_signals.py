@@ -14,6 +14,7 @@ def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> module.PocSignalSt
     monkeypatch.setattr(module, "DATA_DIR", tmp_path)
     monkeypatch.setattr(module, "POC_SIGNALS_FILE", tmp_path / "poc_signals.json")
     monkeypatch.setattr(module, "AUTO_TRADE_FILE", tmp_path / "auto_trade.json")
+    monkeypatch.setattr(module, "_managed_symbols", lambda: frozenset())
     return module.PocSignalStore()
 
 
@@ -62,6 +63,34 @@ def test_auto_trade_makes_new_signal_active(
 
     assert record.state == module.STATE_ACTIVE
     assert store.snapshot()["auto_trade"] is True
+
+
+def test_signal_for_managed_symbol_is_active_without_confirm(
+    store: module.PocSignalStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Монета из списка робота уровней торгуется без ручного подтверждения."""
+    monkeypatch.setattr(module, "_managed_symbols", lambda: frozenset({"SOLUSDT"}))
+
+    record, _ = store.add(payload("SOLUSDT:50:long:8"))
+
+    assert record.state == module.STATE_ACTIVE
+    assert store.snapshot()["pending"] == 0
+
+
+def test_pending_signal_activates_after_symbol_added_to_robot(
+    store: module.PocSignalStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pending становится active, как только монета попала в робота."""
+    record, _ = store.add(payload("SOLUSDT:50:long:9"))
+    assert record.state == module.STATE_PENDING
+    monkeypatch.setattr(module, "_managed_symbols", lambda: frozenset({"SOLUSDT"}))
+
+    snapshot = store.snapshot()
+
+    assert snapshot["pending"] == 0
+    assert snapshot["signals"][0]["state"] == module.STATE_ACTIVE
 
 
 def test_clear_removes_all_signals(store: module.PocSignalStore) -> None:

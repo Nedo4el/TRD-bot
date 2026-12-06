@@ -255,11 +255,11 @@
       border-radius: 6px; padding: 2px 6px; font-size: 11px; cursor: pointer;
     }
     .poc-del:hover, .trend-del:hover { background: var(--red); color: #fff; }
-    .poc-add, .trend-add {
+    .poc-add, .trend-add, .sig-add {
       background: transparent; border: 1px solid var(--border); color: var(--green);
       border-radius: 6px; padding: 2px 6px; font-size: 11px; cursor: pointer;
     }
-    .poc-add:hover, .trend-add:hover { background: var(--green); color: #08121e; }
+    .poc-add:hover, .trend-add:hover, .sig-add:hover { background: var(--green); color: #08121e; }
     .atr-val { font-weight: 700; }
     .atr-val.high { color: var(--yellow); } .atr-val.mid { color: var(--blue); }
     .atr-val.low { color: var(--muted); }
@@ -616,11 +616,11 @@
           <th>ATR %</th>
           <th>Объём ↑/↓</th>
           <th>Оборот 24ч</th>
-          <th>Детали</th><th>Найдено (МСК)</th>
+          <th>Детали</th><th>Найдено (МСК)</th><th>Робот</th>
         </tr>
       </thead>
       <tbody id="tbody">
-        <tr><td colspan="10" class="empty">Загрузка…</td></tr>
+        <tr><td colspan="11" class="empty">Загрузка…</td></tr>
       </tbody>
     </table>
   </div>
@@ -1136,7 +1136,7 @@ function renderTable() {
   const rows = filtered();
   const body = $("tbody");
   if (!rows.length) {
-    body.innerHTML = `<tr><td colspan="10" class="empty">
+    body.innerHTML = `<tr><td colspan="11" class="empty">
       Сигналов нет — ждём следующего сканирования.</td></tr>`;
     return;
   }
@@ -1165,8 +1165,16 @@ function renderTable() {
       <td>${fmtTurnover(s.turnover_24h)}</td>
       <td class="detail">${esc(detailText(s.detail))}</td>
       <td class="time">${fmtClock(s.found_at)}</td>
+      <td><button class="sig-add" data-symbol="${esc(s.symbol)}" data-screener="${esc(s.screener)}"
+          title="Добавить монету роботу">＋</button></td>
     </tr>`;
   }).join("");
+  body.querySelectorAll(".sig-add").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      addSignalToRobot(btn.dataset.screener, btn.dataset.symbol);
+    });
+  });
 }
 
 function fmtDur(sec) {
@@ -1468,6 +1476,13 @@ function closeImpulseModal() {
 // Робот, который запускается из окна «Новые сигналы»: сейчас привязан только тренд.
 const TREND_ROBOT = "robot_trend";
 const ROBOT_BY_TAB = { trend: TREND_ROBOT, yrovni: "robot_yrovni_D" };
+const SCREENER_ROBOT = {
+  trend: "robot_trend",
+  yrovni: "robot_yrovni_D",
+  impulse: "robot_impulse",
+  krugloe: "robot_krugloe",
+  zakonomer: "robot_zakol",
+};
 let robotStates = {};
 let trendRobot = { running: false, symbols: [] };
 let lastSeenAt = new Date(0).toISOString();
@@ -1933,6 +1948,17 @@ function renderRobots() {
       changeRobotCoins(btn.dataset.robot, { remove: [btn.dataset.removeCoin] });
     });
   });
+}
+
+async function addSignalToRobot(screener, symbol) {
+  const robot = SCREENER_ROBOT[screener];
+  if (robot) {
+    await addSymbolToRobot(robot, symbol);
+    return;
+  }
+  await openCoinsModal("");
+  $("coinsSearch").value = symbol;
+  renderCoinsList();
 }
 
 async function addSymbolToRobot(robot, symbol) {
