@@ -5,16 +5,17 @@
 | 1 | Профиль: POC + VAH/VAL (value area 70%) из последних 30 мин | POC_WINDOW_MIN, POC_REFRESH_MIN, VALUE_AREA_PCT |
 | 2 | Пересчёт профиля каждый час (rolling) + форс по халту | POC_REFRESH_MIN |
 | 3 | Тренд-гейт: ADX >= порога → новые входы запрещены | ADX_PERIOD, ADX_THRESHOLD |
-| 4 | Середина (MIDDLE_PCT ширины вокруг POC) — не торгуется | MIDDLE_PCT, GRID_LEVELS |
+| 4 | Сетка: от VAL (лонги) и от VAH (шорты) с шагом GRID_OFFSET_PCT | GRID_LEVELS, GRID_OFFSET_PCT |
 | 5 | Вход: касание уровня сетки (лимит-эмуляция) | — |
-| 6 | SL = граница VA ± 5% цены | BREAKOUT_PCT |
+| 6 | SL = 5% от самого крайнего ордера сета | BREAKOUT_PCT |
 | 7 | TP1 (50%) = POC; TP2 (50%) = ближайший уровень обратной сетки − 1% к POC | TP_SPLIT, TP_OFFSET_PCT |
 | 8 | BE: +3% от входа → стоп = вход (считают backtest/risk) | BE_TRIGGER_PCT |
 | 9 | Гвард: вне диапазона > 10 мин → халт входов + форс-пересчёт POC | BREAKOUT_RETURN_MIN |
 
-Сетка: 3 уровня в каждом секторе [VAL..POC−зона] и [POC+зона..VAH],
-равномерно, только внутри VA. Сторона занята, пока позиции не закрыты
-полностью (on_position_closed) — максимум GRID_LEVELS одновременно.
+Сетка: GRID_LEVELS уровней от VAL для лонгов и GRID_LEVELS уровней от VAH
+для шортов, со смещением ±GRID_OFFSET_PCT через уровень. Сторона занята,
+пока позиции не закрыты полностью (on_position_closed) — максимум
+GRID_LEVELS одновременно.
 """
 
 from __future__ import annotations
@@ -54,12 +55,12 @@ class FlatParams:
     profile_bins: int = 100
     # --- тренд-гейт ---
     adx_period: int = 14
-    adx_threshold: float = 25.0
+    adx_threshold: float = 30.0
     # --- сетка ---
     grid_levels: int = 3
-    middle_pct: float = 0.5  # запрет: middle_pct ширины VA вокруг POC
+    grid_offset_pct: float = 0.02  # смещение уровней от VAL / VAH, доля цены
     # --- стоп/тейк ---
-    breakout_pct: float = 0.05  # SL = граница VA ± 5% цены
+    breakout_pct: float = 0.05  # SL = 5% от самого крайнего ордера сета
     breakout_return_min: int = 10  # гвард: возврат в диапазон за 10 мин
     tp_offset_pct: float = 0.01  # TP2: на 1% ближе к POC
     tp_split: float = 0.5  # доля позиции на TP1 (POC)
@@ -78,9 +79,9 @@ class FlatParams:
             value_area_pct=_env_float("VALUE_AREA_PCT", 0.7),
             profile_bins=_env_int("PROFILE_BINS", 100),
             adx_period=_env_int("ADX_PERIOD", 14),
-            adx_threshold=_env_float("ADX_THRESHOLD", 25.0),
+            adx_threshold=_env_float("ADX_THRESHOLD", 30.0),
             grid_levels=_env_int("GRID_LEVELS", 3),
-            middle_pct=_env_float("MIDDLE_PCT", 0.5),
+            grid_offset_pct=_env_float("GRID_OFFSET_PCT", 0.02),
             breakout_pct=_env_float("BREAKOUT_PCT", 0.05),
             breakout_return_min=_env_int("BREAKOUT_RETURN_MIN", 10),
             tp_offset_pct=_env_float("TP_OFFSET_PCT", 0.01),
@@ -104,8 +105,8 @@ class FlatParams:
             raise ValueError("VALUE_AREA_PCT должен быть в (0, 1]")
         if self.adx_threshold < 0:
             raise ValueError("ADX_THRESHOLD не может быть < 0")
-        if not 0 < self.middle_pct < 1:
-            raise ValueError("MIDDLE_PCT должен быть в (0, 1)")
+        if not 0 < self.grid_offset_pct < 1:
+            raise ValueError("GRID_OFFSET_PCT должен быть в (0, 1)")
         if self.breakout_pct <= 0:
             raise ValueError("BREAKOUT_PCT должен быть > 0")
         if not 0 <= self.tp_offset_pct < 1:
@@ -182,25 +183,27 @@ class FlatStrategy(BaseStrategy):
     def _grid(self, p: _Profile) -> tuple[list[float], list[float]]:
         """Уровни сетки: (longs, shorts) по возрастанию цены.
 
-        Секторы: [VAL..POC−зона] и [POC+зона..VAH]; middle_pct ширины
-        вокруг POC не торгуется; уровни равномерно, строго внутри VA.
+        Лонги от VAL: VAL, VAL±offset, VAL±offset, ...
+        Шорты от VAH: VAH, VAH±offset, VAH±offset, ...
+        Первый уровень — на самой границе (VAL / VAH), остальные чередуются
+        +offset / -offset от границы.
         """
         n = self.params.grid_levels
-        width = p.vah - p.val
-        if width <= 0:
+        offset = self.params.grid_offset_pct
+        if p.vah <= p.val:
             return [], []
-        half_middle = width * self.params.middle_pct / 2.0
-        longs: list[float] = []
-        shorts: list[float] = []
-        low_top = p.poc - half_middle
-        if low_top > p.val:
-            span = low_top - p.val
-            longs = [p.val + span * k / (n + 1) for k in range(1, n + 1)]
-        up_bottom = p.poc + half_middle
-        if p.vah > up_bottom:
-            span = p.vah - up_bottom
-            shorts = [up_bottom + span * k / (n + 1) for k in range(1, n + 1)]
-        return longs, shorts
+
+        longs = [p.val]
+        for k in range(1, n):
+            sign = 1.0 if k % 2 == 1 else -1.0
+            longs.append(p.val * (1.0 + offset * sign))
+
+        shorts = [p.vah]
+        for k in range(1, n):
+            sign = 1.0 if k % 2 == 1 else -1.0
+            shorts.append(p.vah * (1.0 + offset * sign))
+
+        return sorted(longs), sorted(shorts)
 
     # ==================== ядро решений ====================
 
@@ -281,16 +284,16 @@ class FlatStrategy(BaseStrategy):
                 return _Decision("hold", reason="сетка стороны заполнена")
             return _Decision("hold", reason=f"уровней не коснулись, ADX {adx:.1f}")
 
-        # 5) стоп/тейки: SL за границей VA, TP1 = POC,
+        # 5) стоп/тейки: SL за самым крайним ордером сетки ±5%, TP1 = POC,
         #    TP2 = ближайший уровень ОБРАТНОЙ сетки, сдвинутый к POC
         if side == "long":
-            stop = prof.val * (1.0 - p.breakout_pct)
+            stop = min(longs) * (1.0 - p.breakout_pct)
             tp1 = prof.poc
             tp2 = tp1
             if shorts:
                 tp2 = max(min(shorts) * (1.0 - p.tp_offset_pct), tp1)
         else:
-            stop = prof.vah * (1.0 + p.breakout_pct)
+            stop = max(shorts) * (1.0 + p.breakout_pct)
             tp1 = prof.poc
             tp2 = tp1
             if longs:

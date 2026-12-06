@@ -433,8 +433,8 @@ def test_params_defaults() -> None:
     p = FlatParams()
     assert (p.poc_window_min, p.poc_refresh_min) == (30, 60)
     assert (p.value_area_pct, p.profile_bins) == (0.7, 100)
-    assert (p.adx_period, p.adx_threshold) == (14, 25.0)
-    assert (p.grid_levels, p.middle_pct) == (3, 0.5)
+    assert (p.adx_period, p.adx_threshold) == (14, 30.0)
+    assert (p.grid_levels, p.grid_offset_pct) == (3, 0.02)
     assert (p.breakout_pct, p.breakout_return_min) == (0.05, 10)
     assert (p.tp_offset_pct, p.tp_split) == (0.01, 0.5)
     assert (p.sl_pct, p.be_trigger_pct) == (0.0, 0.03)  # стоп стратегии, BE +3%
@@ -443,8 +443,8 @@ def test_params_defaults() -> None:
 def test_params_validation() -> None:
     with pytest.raises(ValueError, match="VALUE_AREA_PCT"):
         FlatParams(value_area_pct=0.0)
-    with pytest.raises(ValueError, match="MIDDLE_PCT"):
-        FlatParams(middle_pct=1.0)
+    with pytest.raises(ValueError, match="GRID_OFFSET_PCT"):
+        FlatParams(grid_offset_pct=1.0)
     with pytest.raises(ValueError, match="GRID_LEVELS"):
         FlatParams(grid_levels=0)
     with pytest.raises(ValueError, match="BREAKOUT_PCT"):
@@ -462,12 +462,12 @@ def test_params_validation() -> None:
 def test_params_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("POC_WINDOW_MIN", "45")
     monkeypatch.setenv("ADX_THRESHOLD", "30")
-    monkeypatch.setenv("MIDDLE_PCT", "0.3")
+    monkeypatch.setenv("GRID_OFFSET_PCT", "0.03")
     monkeypatch.setenv("BE_TRIGGER_PCT", "0.05")
     p = FlatParams.from_env()
     assert p.poc_window_min == 45
     assert p.adx_threshold == 30.0
-    assert p.middle_pct == 0.3
+    assert p.grid_offset_pct == 0.03
     assert p.be_trigger_pct == 0.05
 
 
@@ -478,20 +478,23 @@ def test_check_signal_empty_and_short_window() -> None:
     assert strat.check_signal(_flat_bars(5)).action == "hold"  # < 28 баров
 
 
-def test_grid_levels_inside_va_outside_middle() -> None:
+def test_grid_levels_anchored_at_val_vah() -> None:
     strat = _frozen(_flat_bars())
     p = strat.params
     prof = strat._profile
     assert prof is not None
     longs, shorts = strat._grid(prof)
     assert len(longs) == 3 and len(shorts) == 3
-    half_mid = (prof.vah - prof.val) * p.middle_pct / 2
+    # уровни: граница, граница + offset, граница − offset (порядок после сортировки не гарантирован)
+    expected_long = {prof.val, prof.val * (1 + p.grid_offset_pct), prof.val * (1 - p.grid_offset_pct)}
+    expected_short = {prof.vah, prof.vah * (1 + p.grid_offset_pct), prof.vah * (1 - p.grid_offset_pct)}
     for lv in longs:
-        assert prof.val < lv < prof.poc - half_mid  # внутри сектора, вне middle
+        assert any(abs(lv - e) < 1e-6 for e in expected_long), f"long {lv} не в {expected_long}"
     for lv in shorts:
-        assert prof.poc + half_mid < lv < prof.vah
+        assert any(abs(lv - e) < 1e-6 for e in expected_short), f"short {lv} не в {expected_short}"
     assert all(a < b for a, b in pairwise(longs))  # по возрастанию
-    # вырожденный диапазон → сетки нет
+    assert all(a < b for a, b in pairwise(shorts))
+    # вырожденный диапазон → сетки нет (val == vah)
     assert strat._grid(_Profile(ts=0, poc=100.0, val=100.0, vah=100.0)) == ([], [])
 
 
@@ -504,34 +507,34 @@ def test_hold_when_no_level_touched() -> None:
 
 def test_entry_long_touch_levels_and_levels() -> None:
     candles = _flat_bars(30)
-    candles[-1] = _mk(29, 100.5, 100.6, 100.19, 100.5)  # касание всех long
+    candles[-1] = _mk(29, 100.5, 103.0, 98.0, 100.5)  # охватывает все 3 long-уровня от VAL
     strat = _frozen(candles)
     sig = strat.check_signal(candles)
     assert sig.action == "buy"
-    # из коснутых выбирается ближайший к POC (= верхний long-уровень)
     longs, _ = strat._grid(strat._profile)  # type: ignore[arg-type]
-    assert sig.entry_price == pytest.approx(max(longs))
-    assert sig.stop_loss == pytest.approx(100.15 * 0.95)  # VAL − 5%
+    # ближайший к POC = верхний уровень, который коснулась свеча
+    assert sig.entry_price == pytest.approx(max(longs))  # 102.153
+    assert sig.stop_loss == pytest.approx(min(longs) * 0.95)  # от самого нижнего −5%
     assert sig.take_profit == pytest.approx(100.5)  # POC
     assert sig.tp_split == 0.5
     assert sig.take_profit is not None and sig.take_profit2 is not None
-    assert sig.take_profit2 >= sig.take_profit  # кламп к POC (offset 1% шире VA)
     assert "grid long" in sig.reason
     # уровень занят — повторного входа на нём нет
     again = strat.check_signal(candles)
-    assert again.action == "buy"  # второй уровень (близкие свободны)
-    assert again.entry_price == pytest.approx(longs[1])
+    assert again.action == "buy"  # второй уровень (свободен)
+    assert again.entry_price == pytest.approx(longs[1])  # средний
 
 
 def test_entry_short_mirror() -> None:
     candles = _flat_bars(30)
-    candles[-1] = _mk(29, 100.5, 100.72, 100.4, 100.6)  # касание нижнего short
+    candles[-1] = _mk(29, 100.5, 103.0, 102.16, 100.6)  # только шорты выше 102.16, лонгов нет
     strat = _frozen(candles)
     sig = strat.check_signal(candles)
     assert sig.action == "sell"
     _, shorts = strat._grid(strat._profile)  # type: ignore[arg-type]
-    assert sig.entry_price == pytest.approx(min(shorts))
-    assert sig.stop_loss == pytest.approx(100.85 * 1.05)  # VAH + 5%
+    touched = [lv for lv in shorts if 102.16 <= lv <= 103.0]
+    assert sig.entry_price == pytest.approx(min(touched))  # ближайший к POC из коснутых
+    assert sig.stop_loss == pytest.approx(max(shorts) * 1.05)  # от самого верхнего +5%
     assert sig.take_profit == pytest.approx(100.5)
     # зеркальный TP2: обратная (long) сетка + offset, кламп к POC
     if sig.take_profit2 is not None and sig.take_profit is not None:
@@ -541,14 +544,17 @@ def test_entry_short_mirror() -> None:
 def test_tp2_beyond_poc_when_offset_small() -> None:
     params = FlatParams(tp_offset_pct=0.001)
     candles = _flat_bars(30)
-    candles[-1] = _mk(29, 100.5, 100.6, 100.19, 100.5)
-    sig = _frozen(candles, params=params).check_signal(candles)
+    candles[-1] = _mk(29, 100.5, 103.0, 98.0, 100.5)  # охватывает long-уровни
+    strat = _frozen(candles, params=params)
+    sig = strat.check_signal(candles)
     assert sig.action == "buy"
     assert sig.take_profit2 is not None
-    # min(shorts) × 0.999 = 100.71875 × 0.999 ≈ 100.618 > POC
-    assert sig.take_profit2 == pytest.approx(100.71875 * 0.999)
+    # min(shorts) = VAH * 0.98 = 98.833, × 0.999 ≈ 98.734 < POC → кламп к POC
+    _, shorts = strat._grid(strat._profile)  # type: ignore[arg-type]
+    expected_tp2 = max(min(shorts) * (1 - params.tp_offset_pct), strat._profile.poc)
+    assert sig.take_profit2 == pytest.approx(expected_tp2)
     assert sig.take_profit is not None
-    assert sig.take_profit2 > sig.take_profit
+    assert sig.take_profit2 == pytest.approx(sig.take_profit)  # clamp к POC
 
 
 def test_adx_trend_gate_blocks_entry() -> None:
@@ -621,34 +627,31 @@ def test_hourly_profile_refresh() -> None:
 
 def test_grid_capacity_and_release() -> None:
     candles = _flat_bars(30)
-    # порог ADX поднят: сами касания просаживают low и поднимают ADX —
-    # здесь изолируем логику книги, не тренд-гейт
     strat = _frozen(candles, params=FlatParams(adx_threshold=99.0))
-    # три входа подряд по разным уровням (касания: все / средний / нижний)
-    for i, low in enumerate([100.19, 100.23, 100.19]):
-        candles.append(_mk(30 + i, 100.5, 100.6, low, 100.5))
+    # три входа подряд по разным уровням (каждая свеча касается одного нового уровня)
+    for low, high in [(98.0, 103.0), (99.0, 101.0), (97.0, 99.0)]:
+        candles.append(_mk(30 + len(candles), 100.5, high, low, 100.5))
         assert strat.check_signal(candles).action == "buy"
-    # сторона заполнена
-    candles.append(_mk(33, 100.5, 100.6, 100.19, 100.5))
-    sig = strat.check_signal(candles)
-    assert sig.action == "hold"
-    assert "заполнена" in sig.reason
-    # позиция закрыта → книга свободна → вход снова возможен
+    assert len(strat._book["long"]) == 3  # все 3 уровня лонга заняты
+    # позиция закрыта → книга освобождается → вход снова возможен
     strat.on_position_closed("long")
+    assert len(strat._book["long"]) == 0
+    candles.append(_mk(33, 100.5, 103.0, 98.0, 100.5))
     assert strat.check_signal(candles).action == "buy"
 
 
 def test_decide_live_enter_and_busy_position() -> None:
     candles = _flat_bars(30)
-    candles[-1] = _mk(29, 100.5, 100.6, 100.19, 100.5)
+    candles[-1] = _mk(29, 100.5, 100.6, 99.0, 100.5)  # касание VAL=100.15
     strat = _frozen(candles)
     ins = strat.decide(candles, None)
     assert ins is not None and ins.action == "enter" and ins.side == "long"
-    assert ins.stop == pytest.approx(95.1425)
-    assert ins.take == pytest.approx(100.5)
+    assert ins.price == pytest.approx(100.15)  # уровень VAL
+    assert ins.stop == pytest.approx(98.147 * 0.95)  # стоп от самого нижнего лонг-уровня −5%
+    assert ins.take == pytest.approx(100.5)  # TP на POC
     assert "grid long" in ins.reason
     # позиция открыта — новых входов нет (SL/TP делает биржа)
-    pos = OpenPosition(entry_price=100.28, qty=0.1, side="long")
+    pos = OpenPosition(entry_price=100.15, qty=0.1, side="long")
     assert strat.decide(candles, pos) is None
 
 

@@ -37,6 +37,7 @@ from dashboard.robots import (
 from dashboard.scan_mode import AUTO_SCREENER, INTERVALS, ScanModeSettings
 from dashboard.scheduler import Scheduler
 from dashboard.settings import AllCoinsSettings, ImpulseSettings
+from dashboard.impulse_mode import ImpulseModeSettings
 from dashboard.store import SignalStore, now_iso
 from dashboard.symbols import SymbolsCache
 from dashboard.trade_store import TradeStore
@@ -343,6 +344,35 @@ async def api_scan_mode_post(request: Request) -> JSONResponse:
     settings = ScanModeSettings.from_dict(body)
     settings.save()
     logger.info("Скан POC: %s, интервал %d с", settings.mode, settings.interval_sec)
+    return JSONResponse({"ok": True, **settings.to_dict()}, headers=_NO_CACHE)
+
+
+async def api_impulse_mode_get(request: Request) -> JSONResponse:
+    """Текущий режим автоскана «Импульс» и доступные интервалы."""
+    return JSONResponse(
+        {
+            "ok": True,
+            **ImpulseModeSettings.load().to_dict(),
+            "intervals": list(INTERVALS),
+            "screener": "impulse",
+        },
+        headers=_NO_CACHE,
+    )
+
+
+async def api_impulse_mode_post(request: Request) -> JSONResponse:
+    """Переключить режим автоскана «Импульс»: {"mode": ..., "interval_sec": 60..3600}."""
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse(
+            {"ok": False, "error": "JSON object required"}, status_code=400
+        )
+    settings = ImpulseModeSettings.from_dict(body)
+    settings.save()
+    logger.info("Импульс автоскан: %s, интервал %d с", settings.mode, settings.interval_sec)
     return JSONResponse({"ok": True, **settings.to_dict()}, headers=_NO_CACHE)
 
 
@@ -874,6 +904,8 @@ def create_app() -> Starlette:
         Route("/api/auto-trade", api_auto_trade_post, methods=["POST"]),
         Route("/api/scan-mode", api_scan_mode_get),
         Route("/api/scan-mode", api_scan_mode_post, methods=["POST"]),
+        Route("/api/impulse-mode", api_impulse_mode_get),
+        Route("/api/impulse-mode", api_impulse_mode_post, methods=["POST"]),
         Route("/api/scan", api_scan_all, methods=["POST"]),
         Route("/api/scan/{name}", api_scan_one, methods=["POST"]),
         Route("/api/scan/{name}/stop", api_scan_stop, methods=["POST"]),

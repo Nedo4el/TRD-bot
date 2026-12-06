@@ -439,6 +439,7 @@
       <button class="tab-btn" id="tabHold">Почему ждёт</button>
       <button class="tab-btn" id="tabStats">Статистика сделок</button>
       <button class="tab-btn" id="tabPositions">Позиции</button>
+      <button class="tab-btn" id="tabImpulse">Импульс</button>
     </div>
 
   <div class="tab-content active" id="contentScreeners">
@@ -793,6 +794,78 @@
       <div class="muted" style="margin-top: 6px; font-size: 12px;">
         Ручное закрытие идёт рыночным reduce-only ордером ключами робота и работает,
         даже если робот остановлен. Робот при следующем тике сам увидит, что позиция закрыта.
+      </div>
+    </div>
+
+    <div class="tab-content" id="contentImpulse">
+      <h2>Скринер «Импульс»</h2>
+      <div style="margin-bottom: 12px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
+        <div class="chk-field" style="margin: 0;">
+          <input type="checkbox" id="impAutoMode" />
+          <label for="impAutoMode">Автоскан «Импульс»</label>
+        </div>
+        <label for="impAutoInterval">интервал</label>
+        <select id="impAutoInterval">
+          <option value="60">1 мин</option>
+          <option value="300">5 мин</option>
+          <option value="600">10 мин</option>
+          <option value="1800">30 мин</option>
+          <option value="3600">1 час</option>
+        </select>
+        <button class="primary" id="impScanNow">Сканировать сейчас</button>
+        <button id="impApplyMode">Применить режим</button>
+        <span class="muted" id="impModeNote">ручной запуск</span>
+      </div>
+      <div class="settings-panel">
+        <h3><span class="dot"></span> Параметры «Импульс»</h3>
+        <div class="chk-field">
+          <input type="checkbox" id="impTabEnabled" checked />
+          <label for="impTabEnabled">Включить скринер «Импульс»</label>
+        </div>
+        <div class="chk-field">
+          <input type="checkbox" id="impTabNotify" checked />
+          <label for="impTabNotify">Всплывающее окно при импульсе</label>
+        </div>
+        <div class="sp-grid">
+          <div class="sp-field">
+            <label>Порог импульса % (0.1–50)</label>
+            <input type="number" id="impTabMinPct" value="4" min="0.1" max="50" step="0.1" />
+          </div>
+          <div class="sp-field">
+            <label>Окно анализа</label>
+            <select id="impTabWindow">
+              <option value="5">5 секунд</option>
+              <option value="60" selected>1 минута</option>
+            </select>
+          </div>
+          <div class="sp-field">
+            <label>Тип импульса</label>
+            <select id="impTabType">
+              <option value="price" selected>Цена за окно</option>
+              <option value="candle">Тело свечи</option>
+            </select>
+          </div>
+          <div class="sp-field">
+            <label>Таймфрейм (для свечей)</label>
+            <select id="impTabTimeframe">
+              <option value="1" selected>1 мин</option>
+              <option value="3">3 мин</option>
+              <option value="5">5 мин</option>
+              <option value="15">15 мин</option>
+              <option value="30">30 мин</option>
+              <option value="60">1 час</option>
+            </select>
+          </div>
+        </div>
+        <div class="sp-actions">
+          <button class="primary" id="impTabApply">Применить настройки</button>
+          <button id="impTabReset">Сбросить</button>
+        </div>
+      </div>
+      <div class="muted" style="margin-top: 10px; font-size: 12px;">
+        Скринер ищет монеты с резким движением цены за выбранное окно.
+        Сигналы появляются в общей таблице скринеров и во вкладке POC-сигналы.
+        При авторежиме сканирование повторяется сам по выбранному интервалу.
       </div>
     </div>
 
@@ -2465,6 +2538,11 @@ function switchTab(tabName) {
     $("tabPositions").classList.add("active");
     $("contentPositions").classList.add("active");
     loadPositions();
+  } else if (tabName === "impulse") {
+    $("tabImpulse").classList.add("active");
+    $("contentImpulse").classList.add("active");
+    loadImpulseMode();
+    loadImpulseSettings();
   } else if (tabName === "poc") {
     $("tabPoc").classList.add("active");
     $("contentPoc").classList.add("active");
@@ -2519,6 +2597,7 @@ $("tabPositions").addEventListener("click", () => switchTab("positions"));
 $("tabPoc").addEventListener("click", () => switchTab("poc"));
 $("tabTrendSignals").addEventListener("click", () => switchTab("trend-signals"));
 $("tabHold").addEventListener("click", () => switchTab("hold"));
+$("tabImpulse").addEventListener("click", () => switchTab("impulse"));
 $("holdRefresh").addEventListener("click", loadHoldStatus);
 document.querySelectorAll("[data-hold-robot]").forEach((btn) => {
   btn.addEventListener("click", () => switchHoldRobot(btn.dataset.holdRobot));
