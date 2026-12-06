@@ -213,3 +213,35 @@ $20/$15/$15 не моделировались (равные юниты — то�
    кейс, зафиксирован.
 4. Позиция/стопы/закрытие живьём проверены; полный live-цикл (decide →
    вход по касанию → BE по тикам → закрытие биржей) — следующий шаг.
+
+## Сессия 2026-12-06: стратегия v4 — сетка от VAL/VAH, стоп от крайнего ордера
+
+**Указание пользователя:** ADX 30; убрать запретную зону вокруг POC; сетка от
+VAL (лонги) и VAH (шорты) по 3 ордера: 1-й на границе, 2-й +2%, 3-й −2%; TP —
+POC; стоп — 5% за самым крайним ордером сетки.
+
+**Что сделано (`robot_flat/strategy.py`):**
+- `FlatParams.adx_threshold` 25.0 → 30.0.
+- `middle_pct` удалён; добавлен `grid_offset_pct=0.02` (+ `GRID_OFFSET_PCT` в env).
+- `_grid`: `longs = [VAL, VAL+2%, VAL−2%]`, `shorts = [VAH, VAH+2%, VAH−2%]`
+  (sorted; вырожденный диапазон `vah <= val` → пустые сетки).
+- SL считается от края сетки: long — `min(longs) × (1 − BREAKOUT_PCT)`,
+  short — `max(shorts) × (1 + BREAKOUT_PCT)`.
+- TP1 остаётся на POC; TP2 — по-прежнему ближайший уровень обратной сетки с
+  клампом к POC.
+
+**Тесты:** `tests/test_robot_flat.py` обновлён под новую сетку/стоп (сетка VAL/VAH,
+short-зеркало, TP2-кламп, capacity/release) — 79 passed. Полный набор — 636 passed.
+
+**Дашборд — отдельная вкладка «Импульс»:**
+- `dashboard/impulse_mode.py`: `ImpulseModeSettings` (mode manual/auto,
+  interval 60/600/1800/3600) в `data/impulse_mode.json`.
+- `dashboard/server.py`: `GET/POST /api/impulse-mode`.
+- `dashboard/scheduler.py`: вторая авто-петля `_impulse_auto_loop` —
+  поднимает скринер `impulse` по своему интервалу, независимо от POC-автоскана.
+- `dashboard/static/index.html`: вкладка «Импульс» — переключатель автоскана,
+  интервал, кнопка «Сканировать сейчас» и полная панель настроек (enabled,
+  notify, порог, окно, тип, ТФ). Время в UI — МСК.
+- `tests/test_impulse_mode.py`: 8 тестов (настройки, API, таймер, ручной режим).
+
+**Осталось:** живой прогон вкладки в браузере; вердикт по v4 на бэктесте.

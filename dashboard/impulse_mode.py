@@ -24,7 +24,7 @@ MODES: tuple[str, ...] = (MODE_MANUAL, MODE_AUTO)
 
 # Те же интервалы, что и у автоскана POC: 1, 10, 30 мин, 1 час.
 INTERVALS: tuple[int, ...] = (60, 600, 1800, 3600)
-DEFAULT_INTERVAL_SEC = 300
+DEFAULT_INTERVAL_SEC = 600
 
 
 @dataclass(slots=True)
@@ -35,7 +35,7 @@ class ImpulseModeSettings:
     interval_sec: int = DEFAULT_INTERVAL_SEC
 
     @classmethod
-    def load(cls) -> "ImpulseModeSettings":
+    def load(cls) -> ImpulseModeSettings:
         """Прочитать настройку с диска; ошибка чтения — безопасный ручной режим."""
         try:
             raw = json.loads(IMPULSE_MODE_FILE.read_text(encoding="utf-8-sig"))
@@ -56,7 +56,7 @@ class ImpulseModeSettings:
         temp.replace(IMPULSE_MODE_FILE)
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "ImpulseModeSettings":
+    def from_dict(cls, raw: dict[str, Any]) -> ImpulseModeSettings:
         """Собрать настройку из произвольного dict (API-вход) с валидацией."""
         defaults = cls()
         mode = str(raw.get("mode", defaults.mode)).strip().lower()

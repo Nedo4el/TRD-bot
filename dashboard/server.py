@@ -24,6 +24,7 @@ from dashboard import tiger
 from dashboard.config import DashboardConfig
 from dashboard.health import build_robot_health
 from dashboard.hold_status import build_hold_status
+from dashboard.impulse_mode import ImpulseModeSettings
 from dashboard.poc_signals import AutoTradeFlag, PocSignalStore
 from dashboard.positions import close_robot_position, list_open_positions
 from dashboard.robots import (
@@ -37,7 +38,6 @@ from dashboard.robots import (
 from dashboard.scan_mode import AUTO_SCREENER, INTERVALS, ScanModeSettings
 from dashboard.scheduler import Scheduler
 from dashboard.settings import AllCoinsSettings, ImpulseSettings
-from dashboard.impulse_mode import ImpulseModeSettings
 from dashboard.store import SignalStore, now_iso
 from dashboard.symbols import SymbolsCache
 from dashboard.trade_store import TradeStore

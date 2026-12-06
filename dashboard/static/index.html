@@ -807,7 +807,6 @@
         <label for="impAutoInterval">интервал</label>
         <select id="impAutoInterval">
           <option value="60">1 мин</option>
-          <option value="300">5 мин</option>
           <option value="600">10 мин</option>
           <option value="1800">30 мин</option>
           <option value="3600">1 час</option>
@@ -1553,6 +1552,100 @@ function openImpulseModal(signal) {
 
 function closeImpulseModal() {
   $("impulseModal").classList.remove("show");
+}
+
+// Отдельная вкладка «Импульс»: режим автоскана + полная панель настроек.
+async function loadImpulseMode() {
+  try {
+    const res = await fetch("/api/impulse-mode", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    $("impAutoMode").checked = data.mode === "auto";
+    $("impAutoInterval").value = String(data.interval_sec || 600);
+    $("impModeNote").textContent = data.mode === "auto"
+      ? "фоновый скан каждые " +
+        (data.interval_sec === 3600 ? "1 час" : (data.interval_sec / 60) + " мин")
+      : "только по кнопке";
+  } catch { /* режим не критичен для показа */ }
+}
+
+async function saveImpulseMode() {
+  const body = {
+    mode: $("impAutoMode").checked ? "auto" : "manual",
+    interval_sec: Number($("impAutoInterval").value),
+  };
+  try {
+    const res = await fetch("/api/impulse-mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    await loadImpulseMode();
+    toast(body.mode === "auto" ? "Автоскан «Импульс» включён" : "Автоскан выключен");
+  } catch (err) {
+    toast("Не удалось сохранить режим: " + err.message, true);
+  }
+}
+
+async function scanImpulseNow() {
+  try {
+    const res = await fetch("/api/scan/impulse", { method: "POST" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    toast("Сканирование «Импульс» запущено");
+  } catch (err) {
+    toast("Не удалось запустить скан: " + err.message, true);
+  }
+}
+
+async function loadImpulseTabSettings() {
+  try {
+    const res = await fetch("/api/settings/impulse", { cache: "no-store" });
+    if (!res.ok) return;
+    const s = await res.json();
+    impulseSettings = s;
+    $("impTabEnabled").checked = s.enabled !== false;
+    $("impTabNotify").checked = s.notify_popup !== false;
+    $("impTabMinPct").value = s.min_move_pct ?? 4;
+    $("impTabWindow").value = s.window_sec ?? 60;
+    $("impTabType").value = s.impulse_type ?? "price";
+    $("impTabTimeframe").value = s.timeframe || "1";
+  } catch { /* ignore */ }
+}
+
+async function applyImpulseTabSettings() {
+  const settings = {
+    enabled: $("impTabEnabled").checked,
+    notify_popup: $("impTabNotify").checked,
+    min_move_pct: parseFloat($("impTabMinPct").value || "4"),
+    confirmation_candles: 0,
+    timeframe: $("impTabTimeframe").value,
+    window_sec: parseInt($("impTabWindow").value || "60", 10),
+    impulse_type: $("impTabType").value,
+  };
+  try {
+    const res = await fetch("/api/settings/impulse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(settings),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    impulseSettings = data.settings;
+    toast("Настройки «Импульс» сохранены, сканирование запущено");
+  } catch (err) {
+    toast("Не удалось сохранить: " + err.message, true);
+  }
+}
+
+function resetImpulseTabSettings() {
+  $("impTabEnabled").checked = true;
+  $("impTabNotify").checked = true;
+  $("impTabMinPct").value = 4;
+  $("impTabWindow").value = 60;
+  $("impTabType").value = "price";
+  $("impTabTimeframe").value = "1";
 }
 
 // ==================== Тренд-робот ====================
@@ -2542,7 +2635,7 @@ function switchTab(tabName) {
     $("tabImpulse").classList.add("active");
     $("contentImpulse").classList.add("active");
     loadImpulseMode();
-    loadImpulseSettings();
+    loadImpulseTabSettings();
   } else if (tabName === "poc") {
     $("tabPoc").classList.add("active");
     $("contentPoc").classList.add("active");
@@ -2598,6 +2691,10 @@ $("tabPoc").addEventListener("click", () => switchTab("poc"));
 $("tabTrendSignals").addEventListener("click", () => switchTab("trend-signals"));
 $("tabHold").addEventListener("click", () => switchTab("hold"));
 $("tabImpulse").addEventListener("click", () => switchTab("impulse"));
+$("impApplyMode").addEventListener("click", saveImpulseMode);
+$("impScanNow").addEventListener("click", scanImpulseNow);
+$("impTabApply").addEventListener("click", applyImpulseTabSettings);
+$("impTabReset").addEventListener("click", resetImpulseTabSettings);
 $("holdRefresh").addEventListener("click", loadHoldStatus);
 document.querySelectorAll("[data-hold-robot]").forEach((btn) => {
   btn.addEventListener("click", () => switchHoldRobot(btn.dataset.holdRobot));

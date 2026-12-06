@@ -215,3 +215,24 @@ uv run pytest
 1. **Grid -3/-5/-8 + TP 8% от входа** → +5.5% PnL, 51% WR, 4/6 profitable
 2. **Grid -3/-5/-8 + TP 12% + Trend Filter (EMA-50/200)** → +12.4% PnL, 65% WR, 4/4 profitable (без BTR/NIL)
 3. Проблема: TP = opposite - 1% создаёт невыгодное соотношение TP/SL (5% vs 13%)
+
+## robot_flat — версия v4 (запомнить, с 2026-12-06)
+
+| Параметр | Значение |
+|----------|----------|
+| ADX порог | `ADX_THRESHOLD=30` (ADX ≥ 30 → тренд, входов нет) |
+| Запретная зона POC | **убрана** (`middle_pct` удалён) |
+| Сетка LONG | от **VAL**: `[VAL, VAL+2%, VAL−2%]` |
+| Сетка SHORT | от **VAH**: `[VAH, VAH+2%, VAH−2%]` |
+| Шаг сетки | `GRID_OFFSET_PCT=0.02` |
+| SL | 5% за крайним ордером: long — `min(longs)×0.95`, short — `max(shorts)×1.05` |
+| TP1 | POC (частичное закрытие 50%) |
+| TP2 | ближайший уровень обратной сетки − `TP_OFFSET_PCT` (кламп к POC) |
+| Уровней на сторону | `GRID_LEVELS=3` |
+
+- Код: `robot_flat/strategy.py` (`FlatParams`, `_grid`, `check_signal`).
+- Детали сессии и история попыток — `robot_flat/SESSION_NOTES.md`.
+- Дашборд: отдельная вкладка «Импульс» с автосканом —
+  `dashboard/impulse_mode.py`, API `/api/impulse-mode`, петля
+  `Scheduler._impulse_auto_loop` (интервалы 60/600/1800/3600 с).
+- Проверки на момент записи: `pytest` 636 passed, `ruff` по изменённым файлам чисто.

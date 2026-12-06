@@ -24,7 +24,11 @@ from dashboard.config import DashboardConfig, ScreenerSpec
 from dashboard.impulse_mode import ImpulseModeSettings
 from dashboard.models import Signal
 from dashboard.poc_signals import PocSignalStore
-from dashboard.scan_mode import AUTO_SCREENER, INTERVALS, ScanModeSettings
+from dashboard.scan_mode import (
+    AUTO_SCREENER,
+    MODE_AUTO,
+    ScanModeSettings,
+)
 from dashboard.store import SignalStore
 
 logger = get_logger(__name__)
@@ -88,6 +92,7 @@ class Scheduler:
         self._tasks: list[asyncio.Task[None]] = []
         self._active: dict[str, asyncio.Task[None]] = {}
         self._auto_task: asyncio.Task[None] | None = None
+        self._impulse_auto_task: asyncio.Task[None] | None = None
         self._last_auto = 0.0
         self._last_impulse_auto = 0.0
         self._stopping = False
