@@ -916,7 +916,9 @@ def test_daily_summary_counts_closed_positions(tmp_path: Path) -> None:
     assert summary_events and summary_events[-1]["positions_closed"] == 1
 
 
-def test_close_position_records_trade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_close_position_records_trade(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Закрытая сделка пишется в TradeStore дашборда (robot=robot_yrovni_D)."""
     monkeypatch.setattr(ts, "TRADES_DIR", tmp_path / "trades")
     broker = FakeBroker()
@@ -1001,7 +1003,9 @@ def test_daily_stats_persist_across_restart(tmp_path: Path) -> None:
     stats = restarted._stats
     assert stats.positions_closed == 1
     assert stats.losses == 1
-    assert stats.total_pnl_usd == pytest.approx((49.0 - position.avg_entry) * position.qty)
+    assert stats.total_pnl_usd == pytest.approx(
+        (49.0 - position.avg_entry) * position.qty
+    )
     assert daily_file.exists()
 
 
@@ -1166,6 +1170,95 @@ def test_startup_diagnostic_adopts_position_with_foreign_stop(
     assert broker.stops == {}
     diag = [e for e in events(tmp_path) if e["action"] == "STARTUP_DIAG"]
     assert diag and diag[-1]["adopted"] is True
+
+
+def test_startup_diagnostic_skips_foreign_robot_position(
+    tmp_path: Path,
+) -> None:
+    """Позиция с ордерами другого робота (tr-) не усыновляется.
+
+    Иначе сделка попадает в статистику дважды: у владельца и у того,
+    кто взял её под управление (случай ALGOUSDT 06.12).
+    """
+    broker = FakeBroker(
+        leftover=[
+            _order(
+                "1",
+                "tr-0a1b2c3d4e5f6071",
+                0.0,
+                trigger=0.115,
+                qty=97.9,
+                reduce_only=True,
+            )
+        ]
+    )
+    broker.fill(0.1225, 97.9)
+    clock = Clock()
+    log = JsonlLogger(tmp_path / "strategy.jsonl", dry_run=True, clock=clock)
+    config = make_config(symbol=SYMBOL)
+    strategy = LevelStrategy(config, broker, log, clock=clock)
+
+    run(
+        startup_diagnostic(
+            strategy,
+            broker,
+            log,
+            config,
+            ProcessedSignals(tmp_path / "processed.json"),
+        )
+    )
+
+    assert strategy.position(SYMBOL) is None
+    diag = [e for e in events(tmp_path) if e["action"] == "STARTUP_DIAG"]
+    assert diag and diag[-1]["adopted"] is False
+    assert diag[-1]["blocked"] is True
+    assert run(strategy.on_poc_signal(make_signal())) == []
+
+
+def test_startup_diagnostic_adopts_loss_side_stop_not_take(
+    tmp_path: Path,
+) -> None:
+    """Из чужих триггерных ордеров стопом считается только тот, что в убыток."""
+    broker = FakeBroker(
+        leftover=[
+            _order(
+                "1",
+                "d286dc6fe42646d7b00ae25b75499a47",
+                0.0,
+                trigger=0.1472,
+                qty=97.9,
+                reduce_only=True,
+            ),
+            _order(
+                "2",
+                "a1b2c3d4e5f60718",
+                0.0,
+                trigger=0.115,
+                qty=97.9,
+                reduce_only=True,
+            ),
+        ]
+    )
+    broker.fill(0.1225, 97.9)
+    clock = Clock()
+    log = JsonlLogger(tmp_path / "strategy.jsonl", dry_run=True, clock=clock)
+    config = make_config(symbol=SYMBOL)
+    strategy = LevelStrategy(config, broker, log, clock=clock)
+
+    run(
+        startup_diagnostic(
+            strategy,
+            broker,
+            log,
+            config,
+            ProcessedSignals(tmp_path / "processed.json"),
+        )
+    )
+
+    position = strategy.position(SYMBOL)
+    assert position is not None
+    assert position.stop is not None
+    assert position.stop.trigger == pytest.approx(0.115)
 
 
 def test_startup_diagnostic_blocks_when_adopt_disabled(

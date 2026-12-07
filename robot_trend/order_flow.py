@@ -767,11 +767,13 @@ class OrderFlow:
             return False
         st = self.store.state
         pos = st.position
-        logger.info("позиция закрыта биржей (SL/TP)")
         pnl = 0.0
+        exit_price = 0.0
         if pos is not None:
-            pnl = await self._closed_pnl(pos)
-        await self._finalize_close(pnl, "server")
+            pnl, exit_price = await self._closed_pnl_info(pos)
+        reason = self._close_reason(pos, exit_price)
+        logger.info("позиция закрыта биржей (SL/TP): причина %s", reason)
+        await self._finalize_close(pnl, reason)
         return True
 
     async def _update_risk(self) -> None:
@@ -1054,15 +1056,46 @@ class OrderFlow:
 
     async def _closed_pnl(self, pos: OpenPosition) -> float:
         """PnL закрытия: с биржи, иначе расчёт по последней цене."""
+        pnl, _ = await self._closed_pnl_info(pos)
+        return pnl
+
+    async def _closed_pnl_info(self, pos: OpenPosition) -> tuple[float, float]:
+        """PnL и цена выхода: с биржи, иначе расчёт по последней цене."""
+        info = None
         try:
-            pnl = await self.client.get_last_closed_pnl(self.cfg.symbol)
+            get_info = getattr(self.client, "get_last_closed_pnl_info", None)
+            if get_info is not None:
+                info = await get_info(self.cfg.symbol)
+            else:
+                pnl = await self.client.get_last_closed_pnl(self.cfg.symbol)
+                if pnl is not None:
+                    return pnl, 0.0
         except Exception as exc:  # noqa: BLE001
-            logger.warning("get_last_closed_pnl: %s", exc)
-            pnl = None
-        if pnl is not None:
-            return pnl
+            logger.warning("результат закрытия с биржи: %s", exc)
+        if info is not None:
+            return info["pnl"], info["exit_price"]
         price = self.feed.last_price or pos.entry_price
-        return position_pnl(pos.entry_price, price, pos.qty, pos.side)
+        pnl = position_pnl(pos.entry_price, price, pos.qty, pos.side)
+        return pnl, price
+
+    def _close_reason(self, pos: OpenPosition | None, exit_price: float) -> str:
+        """Причина закрытия биржей: стоп или тейк (иначе ``server``).
+
+        Раньше здесь всегда писалось ``server`` — в статистике это выглядело
+        отдельной причиной, хотя фактически срабатывал SL или TP.
+        """
+        if pos is None or exit_price <= 0:
+            return "server"
+        long = pos.side == "long"
+        if pos.stop_loss and (
+            exit_price <= pos.stop_loss if long else exit_price >= pos.stop_loss
+        ):
+            return "stop"
+        if pos.take_profit and (
+            exit_price >= pos.take_profit if long else exit_price <= pos.take_profit
+        ):
+            return "take"
+        return "server"
 
     async def _finalize_close(self, pnl: float, reason: str) -> None:
         """Сбросить позицию в state и обновить счётчики (день/сессия)."""
@@ -1197,13 +1230,11 @@ class OrderFlow:
 
         if st.position is not None:
             if ex is None:
-                pnl = 0.0
-                try:
-                    pnl = await self.client.get_last_closed_pnl(self.cfg.symbol) or 0.0
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("recover: get_last_closed_pnl: %s", exc)
-                logger.info("recover: позиция закрыта биржей (SL/TP)")
-                await self._finalize_close(pnl, "server")
+                pos = st.position
+                pnl, exit_price = await self._closed_pnl_info(pos)
+                reason = self._close_reason(pos, exit_price)
+                logger.info("recover: позиция закрыта биржей (SL/TP): %s", reason)
+                await self._finalize_close(pnl, reason)
                 return True
             # сверить объём/цену (страховка) и вернуть серверный SL/TP
             st.position.qty = ex.size

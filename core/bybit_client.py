@@ -324,10 +324,13 @@ class BybitClient:
                 # 403 rate limit от Bybit — ждём и повторяем, иначе каждый
                 # запуск робота или обновление дашборда бьют в лимит и падают.
                 for attempt in range(5):
-                    delay = min(5.0 * (2 ** attempt), 60.0)
+                    delay = min(5.0 * (2**attempt), 60.0)
                     logger.warning(
                         "403 rate limit в %s, повтор через %.0fс (попытка %d/5): %s",
-                        method_name, delay, attempt + 1, exc,
+                        method_name,
+                        delay,
+                        attempt + 1,
+                        exc,
                     )
                     await asyncio.sleep(delay)
                     try:
@@ -337,7 +340,9 @@ class BybitClient:
                         if ("403" not in msg2) and ("rate limit" not in msg2.lower()):
                             raise
                         exc = exc2
-                logger.error("403 rate limit в %s исчерпал попытки: %s", method_name, exc)
+                logger.error(
+                    "403 rate limit в %s исчерпал попытки: %s", method_name, exc
+                )
                 raise
             # Ошибки API (неверные параметры, нехватка средств и т.п.)
             # логируются на уровне error, но НЕ считаются временными.
@@ -590,6 +595,15 @@ class BybitClient:
         Нужен, когда позицию закрыла биржа (SL/TP): текущая цена уже другая,
         а фактический результат берётся из истории закрытий.
         """
+        info = await self.get_last_closed_pnl_info(symbol)
+        return None if info is None else info["pnl"]
+
+    async def get_last_closed_pnl_info(self, symbol: str) -> dict[str, float] | None:
+        """PnL и цена выхода последней закрытой сделки (None — данных нет).
+
+        Цена выхода нужна, чтобы отличить стоп от тейка, когда сделку
+        закрыла сама биржа, а локального правила закрытия не было.
+        """
         resp = await self._call(
             "get_closed_pnl",
             category=self.config.category,
@@ -599,7 +613,15 @@ class BybitClient:
         rows = resp["result"].get("list", [])
         if not rows:
             return None
-        return float(rows[0].get("closedPnl") or 0.0)
+        row = rows[0]
+
+        def num(name: str) -> float:
+            try:
+                return float(row.get(name) or 0.0)
+            except (TypeError, ValueError):
+                return 0.0
+
+        return {"pnl": num("closedPnl"), "exit_price": num("avgExitPrice")}
 
     async def get_orderbook(self, symbol: str, limit: int = 50) -> dict[str, Any]:
         """Стакан уровня symbol: {"b": [[price, qty], ...], "a": [...]}."""

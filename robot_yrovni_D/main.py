@@ -34,7 +34,11 @@ from core.bybit_client import BybitClient
 from core.config import Config, load_bot_env
 from core.logger import get_logger, setup_logging
 from robot_yrovni_D.broker import Broker, BybitBroker, OpenOrder
-from robot_yrovni_D.config import LevelConfig, load_config
+from robot_yrovni_D.config import (
+    FOREIGN_LINK_PREFIXES,
+    LevelConfig,
+    load_config,
+)
 from robot_yrovni_D.json_log import JsonlLogger
 from robot_yrovni_D.signals import PocSignal, SignalError, parse_signal
 from robot_yrovni_D.state import StateStore
@@ -586,7 +590,21 @@ async def startup_diagnostic(
         side = "long" if position.side in ("Buy", "long") else "short"
         candidate = saved if saved is not None and saved.side == side else None
         from_state = candidate is not None
-        if config.startup_adopt:
+        alien = [
+            item for item in orders if item.link_id.startswith(FOREIGN_LINK_PREFIXES)
+        ]
+        if candidate is None and alien:
+            blocked = True
+            strategy.block_symbol(symbol, "foreign_position")
+            logger.warning(
+                "%s: самодиагностика — позиция %s %.10g принадлежит другому "
+                "роботу (%d его ордеров): не усыновляю, входы заблокированы",
+                symbol,
+                side,
+                position.qty,
+                len(alien),
+            )
+        elif config.startup_adopt:
             if candidate is None:
                 candidate = adopted_position(
                     symbol,

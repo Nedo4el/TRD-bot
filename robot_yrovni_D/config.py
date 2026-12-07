@@ -23,6 +23,11 @@ BOT_DIR = Path(__file__).resolve().parent
 
 DEFAULT_ORDER_SPLIT: tuple[float, ...] = (0.33, 0.34, 0.33)
 
+# Префиксы orderLinkId других роботов на том же аккаунте. Их позиции не
+# усыновляем: иначе одна и та же сделка попадает в статистику дважды
+# (робот-владелец + тот, кто взял её под управление при старте).
+FOREIGN_LINK_PREFIXES: tuple[str, ...] = ("tr-", "fl-")
+
 
 def _env_float(name: str, default: float) -> float:
     raw = os.getenv(name)

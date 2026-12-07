@@ -690,6 +690,7 @@ class FakeClient:
         self.closed = 0
         self.cancelled_all = 0
         self.last_pnl: float | None = None
+        self.last_exit_price = 0.0
         self.funding_at: float | None = None
         self.fail_sl = False
         self.open_orders: list[dict[str, Any]] = []
@@ -781,6 +782,11 @@ class FakeClient:
 
     async def get_last_closed_pnl(self, symbol: str) -> float | None:
         return self.last_pnl
+
+    async def get_last_closed_pnl_info(self, symbol: str) -> dict[str, float] | None:
+        if self.last_pnl is None:
+            return None
+        return {"pnl": self.last_pnl, "exit_price": self.last_exit_price}
 
     async def get_next_funding_time(self, symbol: str) -> float | None:
         return self.funding_at
@@ -1078,6 +1084,47 @@ def test_position_gone_finalizes_as_server(tmp_path: Path) -> None:
     assert st.session_pnl == pytest.approx(-3.0)
     assert st.day_trades == 1
     assert st.day_pnl == pytest.approx(-3.0)
+
+
+def test_position_gone_reason_stop(tmp_path: Path) -> None:
+    """Биржа закрыла по SL — в статистику пишется stop, а не server."""
+    flow, client, _feed, _strategy, store = _make_flow(tmp_path)
+    _open_position(flow, store)
+    client.position = None
+    client.last_pnl = -3.0
+    client.last_exit_price = 94.9
+    asyncio.run(flow._tick())
+
+    trades = flow._trades.get_trades("robot_trend")
+    assert trades and trades[-1].exit_reason == "stop"
+
+
+def test_position_gone_reason_take(tmp_path: Path) -> None:
+    """Биржа закрыла по TP — в статистику пишется take."""
+    flow, client, _feed, _strategy, store = _make_flow(tmp_path)
+    _open_position(flow, store)
+    client.position = None
+    client.last_pnl = 5.0
+    client.last_exit_price = 105.1
+    asyncio.run(flow._tick())
+
+    trades = flow._trades.get_trades("robot_trend")
+    assert trades and trades[-1].exit_reason == "take"
+
+
+def test_position_gone_reason_server_without_exit_price(
+    tmp_path: Path,
+) -> None:
+    """Цены выхода нет — остаётся server (не выдумываем причину)."""
+    flow, client, _feed, _strategy, store = _make_flow(tmp_path)
+    _open_position(flow, store)
+    client.position = None
+    client.last_pnl = -3.0
+    client.last_exit_price = 0.0
+    asyncio.run(flow._tick())
+
+    trades = flow._trades.get_trades("robot_trend")
+    assert trades and trades[-1].exit_reason == "server"
 
 
 def test_unknown_action_logged_not_crash(tmp_path: Path) -> None:
@@ -1502,6 +1549,7 @@ def test_guard_signal_cuts_half_once(tmp_path: Path) -> None:
 
 
 # ============================== main ==============================
+
 
 def test_core_config_mapping() -> None:
     trend = _cfg(

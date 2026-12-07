@@ -441,6 +441,24 @@ def position_from_state(payload: dict[str, Any] | None) -> PositionState | None:
     )
 
 
+def _stop_on_loss_side(order: OpenOrder, position: PositionState) -> bool:
+    """Триггер стопа стоит в убыток от входа (у тейка — в прибыль)."""
+    if position.avg_entry <= 0:
+        return True
+    if position.side == "long":
+        return order.trigger <= position.avg_entry
+    return order.trigger >= position.avg_entry
+
+
+def _take_on_profit_side(order: OpenOrder, position: PositionState) -> bool:
+    """Лимитка тейка стоит в прибыль от входа."""
+    if position.avg_entry <= 0:
+        return True
+    if position.side == "long":
+        return order.price > position.avg_entry
+    return order.price < position.avg_entry
+
+
 def adopted_position(
     symbol: str,
     side: str,
@@ -1189,11 +1207,7 @@ class LevelStrategy:
         DRY_RUN-сделки, пустые входы и ошибки записи не должны ронять
         торговлю: статистика — по реальным исполнениям только.
         """
-        if (
-            self._config.dry_run
-            or position.qty <= EPS
-            or position.avg_entry <= 0
-        ):
+        if self._config.dry_run or position.qty <= EPS or position.avg_entry <= 0:
             return
         try:
             self._trades.add_closed(
@@ -1253,9 +1267,7 @@ class LevelStrategy:
             )
         return [item["order_id"] for item in cancelled]
 
-    async def _cancel_untracked_orders(
-        self, symbol: str, reason: str
-    ) -> list[str]:
+    async def _cancel_untracked_orders(self, symbol: str, reason: str) -> list[str]:
         """Отменить все свои ордера по символу, не входящие в сделку.
 
         Страховка на гонку с биржей и на унаследованные позиции: заявка могла
@@ -1335,8 +1347,14 @@ class LevelStrategy:
             None,
         )
         if stop_order is None:
+            # Только триггер в убыток: иначе чужой тейк-профит (он выше входа
+            # у лонга) принимается за стоп — так и случилось с ALGOUSDT.
             stop_order = next(
-                (item for item in orders if item.trigger > 0),
+                (
+                    item
+                    for item in orders
+                    if item.trigger > 0 and _stop_on_loss_side(item, position)
+                ),
                 None,
             )
         if stop_order is not None and stop_order.trigger > 0:
@@ -1389,6 +1407,7 @@ class LevelStrategy:
                     if item.reduce_only
                     and item.trigger <= 0
                     and item.price > 0
+                    and _take_on_profit_side(item, position)
                 ),
                 None,
             )
