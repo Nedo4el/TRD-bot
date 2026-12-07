@@ -20,13 +20,14 @@ GRID_LEVELS одновременно.
 
 from __future__ import annotations
 
+import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from core.bybit_client import Candle
 from core.indicators import adx_di
 from core.strategies import BaseStrategy, Signal
 from core.volume_profile import compute_poc_va
-from robot_flat.config import _env_float, _env_int
 from robot_flat.state import OpenPosition
 
 MS_MIN = 60_000
@@ -72,21 +73,49 @@ class FlatParams:
 
     @classmethod
     def from_env(cls) -> FlatParams:
-        """Собрать параметры из окружения."""
+        """Собрать параметры из окружения процесса."""
+        return cls.from_values(os.environ)
+
+    @classmethod
+    def from_values(cls, values: Mapping[str, str]) -> FlatParams:
+        """Собрать параметры из готового набора строковых значений.
+
+        Нужен дашборду: скринер читает ``robot_flat/.env`` в обход
+        ``os.environ``, но должен использовать ровно те же параметры, что и
+        сам робот.
+
+        Args:
+            values: Отображение «имя параметра -> строковое значение».
+        """
+
+        def raw(name: str) -> str | None:
+            value = values.get(name)
+            if value is None or not str(value).strip():
+                return None
+            return str(value).strip()
+
+        def num(name: str, default: float) -> float:
+            value = raw(name)
+            return default if value is None else float(value)
+
+        def integer(name: str, default: int) -> int:
+            value = raw(name)
+            return default if value is None else int(float(value))
+
         return cls(
-            poc_window_min=_env_int("POC_WINDOW_MIN", 30),
-            poc_refresh_min=_env_int("POC_REFRESH_MIN", 60),
-            value_area_pct=_env_float("VALUE_AREA_PCT", 0.7),
-            profile_bins=_env_int("PROFILE_BINS", 100),
-            adx_period=_env_int("ADX_PERIOD", 14),
-            adx_threshold=_env_float("ADX_THRESHOLD", 30.0),
-            grid_levels=_env_int("GRID_LEVELS", 3),
-            grid_offset_pct=_env_float("GRID_OFFSET_PCT", 0.02),
-            breakout_pct=_env_float("BREAKOUT_PCT", 0.05),
-            breakout_return_min=_env_int("BREAKOUT_RETURN_MIN", 10),
-            tp_offset_pct=_env_float("TP_OFFSET_PCT", 0.01),
-            tp_split=_env_float("TP_SPLIT", 0.5),
-            be_trigger_pct=_env_float("BE_TRIGGER_PCT", 0.03),
+            poc_window_min=integer("POC_WINDOW_MIN", 30),
+            poc_refresh_min=integer("POC_REFRESH_MIN", 60),
+            value_area_pct=num("VALUE_AREA_PCT", 0.7),
+            profile_bins=integer("PROFILE_BINS", 100),
+            adx_period=integer("ADX_PERIOD", 14),
+            adx_threshold=num("ADX_THRESHOLD", 30.0),
+            grid_levels=integer("GRID_LEVELS", 3),
+            grid_offset_pct=num("GRID_OFFSET_PCT", 0.02),
+            breakout_pct=num("BREAKOUT_PCT", 0.05),
+            breakout_return_min=integer("BREAKOUT_RETURN_MIN", 10),
+            tp_offset_pct=num("TP_OFFSET_PCT", 0.01),
+            tp_split=num("TP_SPLIT", 0.5),
+            be_trigger_pct=num("BE_TRIGGER_PCT", 0.03),
         )
 
     def __post_init__(self) -> None:
@@ -157,6 +186,11 @@ class FlatStrategy(BaseStrategy):
         self._breakout_since: int | None = None
         # занятые уровни по сторонам (сбрасываются при опустошении стороны)
         self._book: dict[str, set[float]] = {"long": set(), "short": set()}
+
+    @property
+    def profile(self) -> _Profile | None:
+        """Последний профиль POC/VA (для скринера дашборда)."""
+        return self._profile
 
     # ==================== профиль и сетка ====================
 

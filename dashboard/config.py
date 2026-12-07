@@ -36,6 +36,7 @@ SCREENERS: tuple[ScreenerSpec, ...] = (
     ScreenerSpec("uzkiy", "Узкий диапазон", "bot_screener_uzkiy", 180, 60),
     ScreenerSpec("krugloe", "Круглые числа", "bot_screener_krugloe", 120, 60),
     ScreenerSpec("trend", "Тренд EMA/ADX", "bot_screener_trend", 300, 40),
+    ScreenerSpec("flat", "Флэт POC/VA", "robot_flat", 300, 60),
     ScreenerSpec("pump", "Накопление", "bot_screener_pump", 600, 40, True),
     ScreenerSpec(
         "zakonomer",
@@ -97,6 +98,10 @@ class ScreenerEnv:
         if not raw:
             return list(default)
         return [part.strip() for part in raw.split(",") if part.strip()]
+
+    def as_mapping(self) -> dict[str, str]:
+        """Все пары ``.env`` (чтобы передать их в параметры робота)."""
+        return dict(self._values)
 
 
 @dataclass(slots=True)

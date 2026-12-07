@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from core.bybit_client import Candle
 from core.indicators import atr as atr_ind
 from core.logger import get_logger
 from dashboard import progress
@@ -385,6 +386,79 @@ async def scan_trend(spec: ScreenerSpec) -> list[Signal]:
         ]
 
     return await _batched(spec, universe, 5, work)
+
+
+async def scan_flat(spec: ScreenerSpec) -> list[Signal]:
+    """Флэт POC/VA: касание уровня сетки — те же правила, что у robot_flat.
+
+    Параметры (окно POC, value area, ADX-гейт, шаг сетки, SL/TP) читаются из
+    ``robot_flat/.env``, поэтому скринер показывает те же входы, что и робот.
+    Берём закрытые свечи: последнюю незакрытую свечу отбрасываем, как в живом
+    цикле ``OrderFlow``.
+    """
+    from robot_flat.strategy import FlatParams, FlatStrategy
+
+    env = _env(spec)
+    params = FlatParams.from_values(env.as_mapping())
+    timeframe = env.string("TIMEFRAME", "5")
+    lookback = max(120, params.adx_period * 4)
+    fetcher = _new_fetcher(env)
+    universe = await _universe(fetcher, env, spec, 30_000_000)
+
+    async def work(item: tuple[str, float]) -> list[Signal]:
+        symbol, turnover = item
+        raw = await fetcher.get_klines(symbol, timeframe, lookback)
+        if len(raw) < 2:
+            return []
+        rows = sorted(raw, key=lambda row: int(row["open_time"]))
+        candles = [
+            Candle(
+                open_time=int(row["open_time"]),
+                open=float(row["open"]),
+                high=float(row["high"]),
+                low=float(row["low"]),
+                close=float(row["close"]),
+                volume=float(row["volume"]),
+            )
+            for row in rows[:-1]
+        ]
+        strategy = FlatStrategy(params)
+        decision = strategy.check_signal(candles)
+        if decision.action not in ("buy", "sell"):
+            return []
+        entry = decision.entry_price or 0.0
+        side = "LONG" if decision.action == "buy" else "SHORT"
+        detail: dict[str, Any] = {
+            "timeframe": timeframe,
+            "entry": round(entry, 8),
+            "stop": round(decision.stop_loss or 0.0, 8),
+            "tp1": round(decision.take_profit or 0.0, 8),
+            "tp2": round(decision.take_profit2 or 0.0, 8),
+            "reason": decision.reason,
+        }
+        profile = strategy.profile
+        if profile is not None:
+            detail.update(
+                poc=round(profile.poc, 8),
+                val=round(profile.val, 8),
+                vah=round(profile.vah, 8),
+            )
+        return [
+            make_signal(
+                screener=spec.name,
+                title=spec.title,
+                symbol=symbol,
+                side=side,
+                price=entry,
+                score=None,
+                label=f"сетка {side.lower()} @ {entry:g}",
+                turnover_24h=turnover,
+                found_at=_now_iso(),
+                detail=detail,
+            )
+        ]
+
+    return await _batched(spec, universe, 10, work)
 
 
 async def scan_pump(spec: ScreenerSpec) -> list[Signal]:
@@ -816,6 +890,7 @@ ADAPTERS: dict[str, Callable[[ScreenerSpec], Awaitable[list[Signal]]]] = {
     "uzkiy": scan_uzkiy,
     "krugloe": scan_krugloe,
     "trend": scan_trend,
+    "flat": scan_flat,
     "pump": scan_pump,
     "zakonomer": scan_zakonomer,
     "yrovni": scan_poc,

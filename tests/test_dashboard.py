@@ -71,6 +71,7 @@ def test_registry_matches_expected_screeners() -> None:
         "uzkiy",
         "krugloe",
         "trend",
+        "flat",
         "pump",
         "zakonomer",
         "yrovni",
