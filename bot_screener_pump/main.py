@@ -1,4 +1,4 @@
-"""Accumulation скринер — поиск накопления крупных игроков.
+﻿"""Accumulation скринер — поиск накопления крупных игроков.
 
 Запуск:  python bot_screener_pump/main.py
 Остановка: Ctrl+C
@@ -104,7 +104,7 @@ async def _scan_one(
     trades_24h: int = 0,
 ) -> AccumulationSignal | None:
     """Просканировать один символ."""
-    from bot_screener_klin.fetcher import Fetcher
+    from core.screener_fetcher import Fetcher
     from bot_screener_pump.scanner import passes_basic_filters
 
     assert isinstance(fetcher, Fetcher)
@@ -159,7 +159,7 @@ async def scan_once(
     metrics: ScreenerMetrics,
 ) -> None:
     """Один прогон сканирования."""
-    from bot_screener_klin.fetcher import Fetcher
+    from core.screener_fetcher import Fetcher
 
     fetcher = Fetcher(
         api_key=env_cfg["api_key"],

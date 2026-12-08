@@ -1,4 +1,4 @@
-"""Быстрый тест: ищет импульсы > 3% на 10 минут."""
+﻿"""Быстрый тест: ищет импульсы > 3% на 10 минут."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from bot_screener_impulse.scanner import ImpulseConfig, ImpulseSignal, analyze_symbol
-from bot_screener_klin.fetcher import Fetcher
+from core.screener_fetcher import Fetcher
 from core.config import load_bot_env
 
 load_bot_env(Path("bot_screener_impulse"))

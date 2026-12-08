@@ -32,20 +32,19 @@ class ScreenerSpec:
 
 SCREENERS: tuple[ScreenerSpec, ...] = (
     ScreenerSpec("impulse", "Импульс", "bot_screener_impulse", 60, 60),
-    ScreenerSpec("klin", "Сжатие (клин)", "bot_screener_klin", 180, 40),
-    ScreenerSpec("uzkiy", "Узкий диапазон", "bot_screener_uzkiy", 180, 60),
     ScreenerSpec("krugloe", "Круглые числа", "bot_screener_krugloe", 120, 60),
     ScreenerSpec("trend", "Тренд EMA/ADX", "bot_screener_trend", 300, 40),
     ScreenerSpec("flat", "Флэт POC/VA", "robot_flat", 300, 60),
-    ScreenerSpec("pump", "Накопление", "bot_screener_pump", 600, 40, True),
     ScreenerSpec(
-        "zakonomer",
-        "Закономерность",
-        "bot_screener_zakonomer",
-        1800,
-        12,
-        True,
+        "extremes",
+        "У хая/лоя",
+        "bot_screener_extremes",
+        3600,
+        60,
+        heavy=True,
     ),
+    ScreenerSpec("streak", "Серии свечей", "bot_screener_streak", 120, 60),
+    ScreenerSpec("pump", "Накопление", "bot_screener_pump", 600, 40, True),
     ScreenerSpec(
         "yrovni",
         "Уровни POC",

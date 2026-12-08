@@ -67,13 +67,12 @@ def test_registry_matches_expected_screeners() -> None:
     names = {spec.name for spec in SCREENERS}
     assert names == {
         "impulse",
-        "klin",
-        "uzkiy",
         "krugloe",
         "trend",
         "flat",
+        "extremes",
+        "streak",
         "pump",
-        "zakonomer",
         "yrovni",
         "all",
     }
@@ -104,14 +103,14 @@ def test_dashboard_config_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DASH_PORT", "9000")
     monkeypatch.setenv("DASH_CONCURRENCY", "0")
     monkeypatch.setenv("DASH_MAX_SYMBOLS", "3")
-    monkeypatch.setenv("DASH_ENABLED", "impulse, klin")
+    monkeypatch.setenv("DASH_ENABLED", "impulse, streak")
 
     config = DashboardConfig.from_env()
     specs = config.resolved_specs()
 
     assert config.port == 9000
     assert config.concurrency == 1
-    assert [spec.name for spec in specs] == ["impulse", "klin"]
+    assert [spec.name for spec in specs] == ["impulse", "streak"]
     assert all(spec.max_symbols <= 3 for spec in specs)
     assert all(spec.interval_sec >= MIN_INTERVAL_SEC for spec in specs)
 
@@ -197,9 +196,14 @@ def test_store_clear_signals_removes_all(
 ) -> None:
     monkeypatch.setattr(store_module, "DATA_DIR", tmp_path)
     monkeypatch.setattr(store_module, "STATE_FILE", tmp_path / "latest.json")
-    store = SignalStore([_spec("impulse"), _spec("klin")])
+    store = SignalStore([_spec("impulse"), _spec("streak")])
     store.set_result("impulse", [_signal("AAAUSDT", 1.0)], 1.0, "")
-    store.set_result("klin", [_signal("BBBUSDT", 2.0, screener="klin")], 1.0, "")
+    store.set_result(
+        "streak",
+        [_signal("BBBUSDT", 2.0, screener="streak")],
+        1.0,
+        "",
+    )
 
     cleared = store.clear_signals()
 
@@ -207,7 +211,7 @@ def test_store_clear_signals_removes_all(
     snapshot = store.snapshot()
     assert snapshot["total_signals"] == 0
     assert all(item["count"] == 0 for item in snapshot["screeners"])
-    reloaded = SignalStore([_spec("impulse"), _spec("klin")])
+    reloaded = SignalStore([_spec("impulse"), _spec("streak")])
     assert reloaded.snapshot()["total_signals"] == 0
 
 
@@ -760,7 +764,7 @@ def test_scan_stop_endpoint() -> None:
     resp = asyncio.run(api_scan_stop(request))
     assert json.loads(resp.body)["ok"] is True
 
-    request.path_params["name"] = "klin"
+    request.path_params["name"] = "streak"
     resp2 = asyncio.run(api_scan_stop(request))
     assert resp2.status_code == 409
 

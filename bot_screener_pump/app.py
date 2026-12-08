@@ -1,4 +1,4 @@
-"""Accumulation Screener — Streamlit Dashboard.
+﻿"""Accumulation Screener — Streamlit Dashboard.
 
 Запуск:  streamlit run bot_screener_pump/app.py
 """
@@ -70,7 +70,7 @@ def _build_config() -> AccumulationConfig:
 
 def run_scan(cfg: AccumulationConfig) -> tuple[list[AccumulationSignal], float, int, int]:
     """Запустить сканирование (синхронная обёртка над async)."""
-    from bot_screener_klin.fetcher import Fetcher
+    from core.screener_fetcher import Fetcher
 
     api_key = os.getenv("BYBIT_API_KEY", "")
     api_secret = os.getenv("BYBIT_API_SECRET", "")
@@ -121,7 +121,7 @@ async def _scan_one(
     spread_cache: dict[str, float],
 ) -> AccumulationSignal | None:
     """Просканировать один символ."""
-    from bot_screener_klin.fetcher import Fetcher
+    from core.screener_fetcher import Fetcher
 
     assert isinstance(fetcher, Fetcher)
     candles = await fetcher.get_klines(symbol=symbol, interval=timeframe, limit=lookback)
@@ -144,7 +144,7 @@ async def _scan_one(
 
 def get_candles(symbol: str, timeframe: str, limit: int) -> list[dict]:
     """Получить свечи для графика."""
-    from bot_screener_klin.fetcher import Fetcher
+    from core.screener_fetcher import Fetcher
 
     api_key = os.getenv("BYBIT_API_KEY", "")
     api_secret = os.getenv("BYBIT_API_SECRET", "")

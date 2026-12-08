@@ -1,4 +1,4 @@
-"""Streamlit dashboard для TRD Bot.
+﻿"""Streamlit dashboard для TRD Bot.
 
 Запуск:
     streamlit run app.py
@@ -102,7 +102,6 @@ NAV_ITEMS = [
     "  Impulse",
     "  Bot 0",
     "—— СКРИНЕРЫ ——",
-    "  Сжатие (uzkiy)",
     "  Накопление (pump)",
     "  Круглые числа",
     "  Импульс (impulse)",
@@ -266,19 +265,13 @@ def page_screeners() -> None:
     """Страница скринеров: запуск и результаты."""
     st.title("🔍 Скринеры")
 
-    tab1, tab2, tab3 = st.tabs(["Сжатие (uzkiy)", "Накопление (pump)", "Круглые числа"])
+    tab1, tab2 = st.tabs(["Накопление (pump)", "Круглые числа"])
 
     with tab1:
-        st.markdown(
-            "**Скринер сужения диапазона** — детектирует клины, треугольники, вымпелы."
-        )
-        _run_screener_tab("bot_screener_klin")
-
-    with tab2:
         st.markdown("**Скринер накопления** — ищет сигналы накопления перед ростом.")
         _run_screener_tab("bot_screener_pump")
 
-    with tab3:
+    with tab2:
         st.markdown("**Скринер круглых чисел** — психологические уровни.")
         _run_screener_tab("bot_screener_krugloe")
 
@@ -479,10 +472,10 @@ def _run_screener_tab(bot_name: str) -> None:
             key=f"{bot_name}_fresh",
         )
 
-    # Live-режим (impulse + uzkiy)
+    # Live-режим (impulse)
     live_mode = False
     scan_interval = 30
-    if bot_name in ("bot_screener_impulse", "bot_screener_uzkiy"):
+    if bot_name == "bot_screener_impulse":
         st.divider()
         col_live, col_interval = st.columns(2)
         with col_live:
@@ -511,7 +504,7 @@ def _run_screener_tab(bot_name: str) -> None:
                 freshness,
             )
             if results:
-                if bot_name in ("bot_screener_impulse", "bot_screener_uzkiy"):
+                if bot_name == "bot_screener_impulse":
                     # В режиме live — накапливаем результаты
                     prev = st.session_state.get(f"results_{bot_name}", [])
                     seen = {r["symbol"] for r in prev}
@@ -531,7 +524,7 @@ def _run_screener_tab(bot_name: str) -> None:
         st.info("Нажмите 'Запустить' для сканирования")
 
     # Live-цикл: ждём и перезапускаем
-    if live_mode and bot_name in ("bot_screener_impulse", "bot_screener_uzkiy"):
+    if live_mode and bot_name == "bot_screener_impulse":
         import time as _time
 
         placeholder = st.empty()
@@ -572,8 +565,8 @@ async def _fetch_all_with_turnover(
     min_turnover: float = 10_000_000,
 ) -> list[dict]:
     """Fetch all symbols with price and turnover for krugloe screener."""
-    from bot_screener_klin.fetcher import Fetcher
     from core.config import load_bot_env
+    from core.screener_fetcher import Fetcher
 
     bot_dir = PROJECT_ROOT / "bot_screener_krugloe"
     load_bot_env(bot_dir)
@@ -622,8 +615,8 @@ async def _fetch_all_with_candles(
     timeframe: str = "5",
 ) -> list[dict]:
     """Fetch all symbols with full candle data for impulse/pump screeners."""
-    from bot_screener_klin.fetcher import Fetcher
     from core.config import load_bot_env
+    from core.screener_fetcher import Fetcher
 
     bot_dir = PROJECT_ROOT / "bot_screener_impulse"
     load_bot_env(bot_dir)
@@ -700,59 +693,7 @@ def _run_screener_async(
         if str(PROJECT_ROOT) not in sys.path:
             sys.path.insert(0, str(PROJECT_ROOT))
 
-        if bot_name == "bot_screener_klin":
-            from bot_screener_klin.fetcher import fetch_all_symbols
-            from bot_screener_klin.scanner import scan_symbol
-
-            loop = asyncio.new_event_loop()
-            try:
-                symbols = loop.run_until_complete(
-                    fetch_all_symbols(max_price=max_price)
-                )
-                if not symbols:
-                    return []
-
-                results = []
-                for sym_data in symbols[:scan_limit]:
-                    symbol = sym_data.get("symbol", "")
-                    candles = sym_data.get("candles", [])
-                    turnover = sym_data.get("turnover_24h", 0)
-
-                    if turnover < min_turnover:
-                        continue
-                    if len(candles) < 50:
-                        continue
-
-                    scan_result = scan_symbol(
-                        symbol, timeframe, candles, turnover_24h=turnover
-                    )
-                    if scan_result.score >= min_score:
-                        results.append(
-                            {
-                                "symbol": scan_result.symbol,
-                                "price": scan_result.price,
-                                "type": scan_result.squeeze_type.value
-                                if scan_result.squeeze_type
-                                else "-",
-                                "direction": scan_result.direction,
-                                "score": scan_result.score,
-                                "atr_pct": scan_result.atr_percent,
-                                "bb_width": scan_result.bb_width,
-                                "adx": scan_result.adx_value,
-                                "compression": scan_result.compression_coef,
-                                "turnover": scan_result.turnover_24h,
-                                "sl": scan_result.stop_loss,
-                                "tp": scan_result.take_profit,
-                                "signal_time": scan_result.signal_time,
-                            }
-                        )
-
-                results.sort(key=lambda x: x["score"], reverse=True)
-                return results
-            finally:
-                loop.close()
-
-        elif bot_name == "bot_screener_krugloe":
+        if bot_name == "bot_screener_krugloe":
             from bot_screener_krugloe.main import _load_config
             from bot_screener_krugloe.scanner import scan_symbol
 
@@ -858,59 +799,6 @@ def _run_screener_async(
             finally:
                 loop.close()
 
-        elif bot_name == "bot_screener_uzkiy":
-            from bot_screener_uzkiy.scanner import ScanConfig, analyze_symbol
-
-            loop = asyncio.new_event_loop()
-            try:
-                symbols = loop.run_until_complete(
-                    _fetch_all_with_candles(
-                        max_price,
-                        scan_limit,
-                        lookback,
-                        min_turnover,
-                        timeframe,
-                    )
-                )
-                if not symbols:
-                    return []
-
-                cfg = ScanConfig(lookback=lookback, min_turnover_24h=min_turnover)
-                results = []
-                for sym_data in symbols:
-                    symbol = sym_data.get("symbol", "")
-                    candles = sym_data.get("candles", [])
-                    turnover = sym_data.get("turnover_24h", 0)
-
-                    if len(candles) < lookback:
-                        continue
-
-                    sig = analyze_symbol(
-                        symbol=symbol,
-                        timeframe=f"{timeframe}m",
-                        candles=candles,
-                        cfg=cfg,
-                        turnover_24h=turnover,
-                    )
-                    if sig and sig.total_candles > 0:
-                        results.append(
-                            {
-                                "symbol": sig.symbol,
-                                "price": sig.price,
-                                "avg_width": sig.avg_width_pct,
-                                "max_width": sig.max_width_pct,
-                                "quiet": f"{sig.quiet_candles}/{sig.total_candles}",
-                                "turnover": sig.turnover_24h,
-                                "status": sig.status,
-                                "signal_time": sig.signal_time,
-                            }
-                        )
-
-                results.sort(key=lambda x: x["avg_width"])
-                return results
-            finally:
-                loop.close()
-
         else:
             st.warning(f"Скринер {bot_name} пока не подключен к dashboard")
             return None
@@ -990,31 +878,6 @@ def _display_screener_results(results: list[dict], bot_name: str) -> None:
                 "Размер x": st.column_config.NumberColumn(format="%.1fx"),
                 "Объём x": st.column_config.NumberColumn(format="%.1fx"),
                 "Body %": st.column_config.NumberColumn(format="%.1f%%"),
-                "Оборот 24ч": st.column_config.NumberColumn(format="$%.0f"),
-                "Время": st.column_config.TextColumn(),
-            },
-        )
-    elif bot_name == "bot_screener_uzkiy":
-        df = df.rename(
-            columns={
-                "symbol": "Монета",
-                "price": "Цена",
-                "avg_width": "Avg W%",
-                "max_width": "Max W%",
-                "quiet": "Quiet",
-                "turnover": "Оборот 24ч",
-                "status": "Статус",
-                "signal_time": "Время",
-            }
-        )
-        st.dataframe(
-            df,
-            use_container_width=True,
-            hide_index=True,
-            column_config={
-                "Цена": st.column_config.NumberColumn(format="%.4f"),
-                "Avg W%": st.column_config.NumberColumn(format="%.3f%%"),
-                "Max W%": st.column_config.NumberColumn(format="%.3f%%"),
                 "Оборот 24ч": st.column_config.NumberColumn(format="$%.0f"),
                 "Время": st.column_config.TextColumn(),
             },
@@ -1535,9 +1398,6 @@ def main() -> None:
         page_bot("robot_impulse")
     elif page == "  Bot 0":
         page_bot("robot_krugloe")
-    elif page == "  Сжатие (uzkiy)":
-        st.title("🔍 Сжатие (uzkiy)")
-        _run_screener_tab("bot_screener_uzkiy")
     elif page == "  Накопление (pump)":
         st.title("🔍 Накопление (pump)")
         _run_screener_tab("bot_screener_pump")

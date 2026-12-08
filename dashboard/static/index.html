@@ -437,6 +437,7 @@
       <button class="tab-btn active" id="tabScreeners">Скринеры</button>
       <button class="tab-btn" id="tabPoc">POC-сигналы</button>
       <button class="tab-btn" id="tabTrendSignals">Тренд сигналы</button>
+      <button class="tab-btn" id="tabLevels">Сигналы уровней</button>
       <button class="tab-btn" id="tabRobots">Роботы</button>
       <button class="tab-btn" id="tabHold">Почему ждёт</button>
       <button class="tab-btn" id="tabStats">Статистика сделок</button>
@@ -967,6 +968,41 @@
         Закреплённые сигналы не удаляются при очистке списка.
       </div>
     </div>
+
+    <div class="tab-content" id="contentLevels">
+      <h2>Сигналы уровней</h2>
+      <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+        <button class="tab-btn active" id="levelsSubExtremes">У хая/лоя</button>
+        <button class="tab-btn" id="levelsSubStreak">Серии 1м/5м</button>
+      </div>
+      <div style="margin-bottom: 12px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
+        <span class="muted" id="levelsUpdated">—</span>
+        <button class="primary" id="levelsScan" title="Запустить активный скринер">Сканировать</button>
+        <button id="levelsRefresh" title="Перечитать последний скан">Обновить</button>
+        <span class="muted" id="levelsScanNote"></span>
+      </div>
+      <div class="table-wrap" style="max-height: 62vh;">
+        <table>
+          <thead>
+            <tr>
+              <th>Монета</th><th>Направление</th><th>Цена</th><th>Сигнал</th>
+              <th>Оценка</th><th>Закреплён</th><th>Найдено (МСК)</th><th>Детали</th><th>Действие</th>
+            </tr>
+          </thead>
+          <tbody id="levelsBody">
+            <tr><td colspan="9" class="empty">Загрузка…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="muted" style="margin-top: 6px; font-size: 12px;">
+        «У хая/лоя» — цена подошла на 20 % к историческому максимуму (SHORT)
+        или минимуму (LONG). «Серии 1м/5м» — 4 и более подряд закрытых свечей
+        одного направления. Историю хая/лоя тяжёлая — её достаточно обновлять
+        раз в час, серии — каждые пару минут. Запуск — кнопкой «Сканировать»
+        (активная подвкладка) или «Сканировать всё» в шапке.
+        Закреплённые сигналы не удаляются при очистке списка.
+      </div>
+    </div>
    </div>
 
 <div class="modal-overlay" id="impulseModal">
@@ -1002,12 +1038,9 @@
       <button class="coin-tab-btn active" data-robot-tab="all">Все скринеры</button>
       <button class="coin-tab-btn" data-robot-tab="trend">Тренд EMA/ADX</button>
       <button class="coin-tab-btn" data-robot-tab="impulse">Импульс</button>
-      <button class="coin-tab-btn" data-robot-tab="klin">Сжатие (клин)</button>
-      <button class="coin-tab-btn" data-robot-tab="uzkiy">Узкий диапазон</button>
       <button class="coin-tab-btn" data-robot-tab="krugloe">Круглые числа</button>
       <button class="coin-tab-btn" data-robot-tab="pump">Накопление</button>
       <button class="coin-tab-btn" data-robot-tab="yrovni">POC уровни</button>
-      <button class="coin-tab-btn" data-robot-tab="zakonomer">Закономерность</button>
     </div>
     <div class="robot-sig-list" id="robotSigList"></div>
     <div class="robot-foot">
@@ -1661,7 +1694,6 @@ const SCREENER_ROBOT = {
   yrovni: "robot_yrovni_D",
   impulse: "robot_impulse",
   krugloe: "robot_krugloe",
-  zakonomer: "robot_zakol",
   flat: "robot_flat",
 };
 let robotStates = {};
@@ -1714,12 +1746,9 @@ function renderRobotModal() {
     all: null,
     trend: "trend",
     impulse: "impulse",
-    klin: "klin",
-    uzkiy: "uzkiy",
     krugloe: "krugloe",
     pump: "pump",
     yrovni: "yrovni",
-    zakonomer: "zakonomer",
   };
   const filter = tabs[robotModalTab] || null;
   robotModalList = filter
@@ -1729,12 +1758,9 @@ function renderRobotModal() {
     all: "Запуск робота",
     trend: "Тренд EMA/ADX — запуск робота",
     impulse: "Импульс — запуск робота",
-    klin: "Сжатие (клин) — запуск робота",
-    uzkiy: "Узкий диапазон — запуск робота",
     krugloe: "Круглые числа — запуск робота",
     pump: "Накопление — запуск робота",
     yrovni: "Уровни POC — запуск робота",
-    zakonomer: "Закономерность — запуск робота",
   };
   $("robotModalTitle").textContent = titles[robotModalTab] || titles.all;
   const list = $("robotSigList");
@@ -1772,12 +1798,9 @@ async function openRobotModal(filter) {
   const tabs = {
     trend: "trend",
     impulse: "impulse",
-    klin: "klin",
-    uzkiy: "uzkiy",
     krugloe: "krugloe",
     pump: "pump",
     yrovni: "yrovni",
-    zakonomer: "zakonomer",
   };
   robotModalTab = tabs[filter] || "all";
   document.querySelectorAll("[data-robot-tab]").forEach((b) => {
@@ -2260,7 +2283,6 @@ function renderCoinsList() {
       robot_yrovni_D: "yrovni",
       robot_impulse: "impulse",
       robot_krugloe: "krugloe",
-      robot_zakol: "zakonomer",
       robot_flat: "flat",
     };
     const wantedScreener = screenerFor[coinsModalRobot] || null;
@@ -2656,6 +2678,11 @@ function switchTab(tabName) {
     $("contentTrendSignals").classList.add("active");
     loadTrendSignals();
     switchTrendSubTab("all");
+  } else if (tabName === "levels") {
+    $("tabLevels").classList.add("active");
+    $("contentLevels").classList.add("active");
+    switchLevelsSub(levelsSub);
+    loadLevels();
   }
 }
 
@@ -2698,6 +2725,7 @@ $("tabStats").addEventListener("click", () => switchTab("stats"));
 $("tabPositions").addEventListener("click", () => switchTab("positions"));
 $("tabPoc").addEventListener("click", () => switchTab("poc"));
 $("tabTrendSignals").addEventListener("click", () => switchTab("trend-signals"));
+$("tabLevels").addEventListener("click", () => switchTab("levels"));
 $("tabHold").addEventListener("click", () => switchTab("hold"));
 $("tabImpulse").addEventListener("click", () => switchTab("impulse"));
 $("impApplyMode").addEventListener("click", saveImpulseMode);
@@ -2722,6 +2750,10 @@ $("pocSubAll").addEventListener("click", () => switchPocSubTab("all"));
 $("pocSubPinned").addEventListener("click", () => switchPocSubTab("pinned"));
 $("trendSubAll").addEventListener("click", () => switchTrendSubTab("all"));
 $("trendSubPinned").addEventListener("click", () => switchTrendSubTab("pinned"));
+$("levelsSubExtremes").addEventListener("click", () => switchLevelsSub("extremes"));
+$("levelsSubStreak").addEventListener("click", () => switchLevelsSub("streak"));
+$("levelsRefresh").addEventListener("click", loadLevels);
+$("levelsScan").addEventListener("click", scanLevelsNow);
 
 $("coinsSearch").addEventListener("input", renderCoinsList);
 $("coinsReload").addEventListener("click", () => loadBybitSymbols(true));
@@ -3167,6 +3199,124 @@ async function clearTrendSignals() {
     loadTrendSignals();
   } catch (err) {
     toast("Не удалось очистить тренд-сигналы: " + err.message, true);
+  }
+}
+
+// ==================== Сигналы уровней ====================
+// Две подвкладки одного раздела: исторические хай/лой и серии свечей.
+let levelsSub = "extremes";
+let levelsLastData = { signals: [] };
+
+function levelsScreener() {
+  return levelsSub === "streak" ? "streak" : "extremes";
+}
+
+function switchLevelsSub(sub) {
+  levelsSub = sub;
+  document.querySelectorAll("#contentLevels .tab-btn").forEach((btn) => btn.classList.remove("active"));
+  $(sub === "streak" ? "levelsSubStreak" : "levelsSubExtremes").classList.add("active");
+  renderLevels();
+}
+
+async function loadLevels() {
+  try {
+    const res = await fetch("/api/signals", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    const signals = (data.signals || []).filter(
+      (s) => s.screener === "extremes" || s.screener === "streak"
+    );
+    levelsLastData = { signals };
+    $("levelsUpdated").textContent =
+      "Обновлено: " + fmtClock(new Date().toISOString()) +
+      " · сигналов: " + signals.length;
+    renderLevels();
+  } catch (err) {
+    $("levelsBody").innerHTML =
+      `<tr><td colspan="9" class="empty">Ошибка: ${esc(err.message)}</td></tr>`;
+  }
+}
+
+function renderLevels() {
+  const screener = levelsScreener();
+  const signals = (levelsLastData.signals || [])
+    .filter((s) => s.screener === screener)
+    .sort((a, b) => new Date(b.found_at || 0) - new Date(a.found_at || 0));
+  const rows = signals.map((s) => {
+    const pinBtn = s.pinned
+      ? `<button class="levels-pin" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" data-pinned="1" title="Открепить">★</button>`
+      : `<button class="levels-pin" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" data-pinned="0" title="Закрепить">☆</button>`;
+    const delBtn = `<button class="levels-del" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" title="Удалить">✕</button>`;
+    const score = s.score !== null && s.score !== undefined ? s.score.toFixed(1) : "—";
+    return `<tr>
+      <td class="sym" data-symbol="${esc(s.symbol)}" title="Открыть в Tiger Trade">${esc(s.symbol)}</td>
+      <td><span class="badge ${s.side || "NEUTRAL"}">${esc(s.side || "NEUTRAL")}</span></td>
+      <td>${fmtPrice(s.price)}</td>
+      <td>${esc(s.label || s.title || "")}</td>
+      <td>${score}</td>
+      <td>${pinBtn}</td>
+      <td class="time">${fmtClock(s.found_at)}</td>
+      <td class="muted" style="font-size:11px; max-width:260px; overflow:hidden; text-overflow:ellipsis;" title="${esc(detailText(s.detail))}">${esc(detailText(s.detail))}</td>
+      <td>${delBtn}</td>
+    </tr>`;
+  }).join("");
+  $("levelsBody").innerHTML =
+    rows || `<tr><td colspan="9" class="empty">Сигналов нет</td></tr>`;
+  $("levelsBody").querySelectorAll(".levels-pin").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      toggleLevelsPin(btn.dataset.screener, btn.dataset.symbol, btn.dataset.pinned === "1"));
+  });
+  $("levelsBody").querySelectorAll(".levels-del").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      deleteLevelsSignal(btn.dataset.screener, btn.dataset.symbol));
+  });
+}
+
+async function toggleLevelsPin(screener, symbol, pinned) {
+  try {
+    const res = await fetch("/api/signals/pin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ screener, symbol, pinned: !pinned }),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    loadLevels();
+  } catch (err) {
+    toast("Не удалось закрепить: " + err.message, true);
+  }
+}
+
+async function deleteLevelsSignal(screener, symbol) {
+  if (!confirm("Удалить этот сигнал?")) return;
+  try {
+    const res = await fetch("/api/signals/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ screener, symbol }),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    loadLevels();
+  } catch (err) {
+    toast("Не удалось удалить: " + err.message, true);
+  }
+}
+
+async function scanLevelsNow() {
+  const name = levelsScreener();
+  const btn = $("levelsScan");
+  btn.disabled = true;
+  $("levelsScanNote").textContent = "скан запущен…";
+  try {
+    const res = await fetch("/api/scan/" + name, { method: "POST" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    toast(name === "streak" ? "Скан серий запущен" : "Скан хая/лоя запущен");
+    setTimeout(loadLevels, 1500);
+    setTimeout(loadLevels, 6000);
+  } catch (err) {
+    toast("Не удалось запустить скан: " + err.message, true);
+  } finally {
+    btn.disabled = false;
+    $("levelsScanNote").textContent = "";
   }
 }
 

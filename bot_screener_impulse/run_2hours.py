@@ -1,4 +1,4 @@
-"""Прогон импульс-скринера 2 часа → отчёт на рабочий стол."""
+﻿"""Прогон импульс-скринера 2 часа → отчёт на рабочий стол."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from dotenv import load_dotenv
 load_dotenv(PROJECT_ROOT / "bot_screener_impulse" / ".env")
 
 from bot_screener_impulse.scanner import ImpulseConfig, analyze_symbol
-from bot_screener_klin.fetcher import Fetcher
+from core.screener_fetcher import Fetcher
 
 MSK = timezone(timedelta(hours=3))
 

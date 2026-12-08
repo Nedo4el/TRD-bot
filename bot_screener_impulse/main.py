@@ -1,4 +1,4 @@
-"""Скринер импульсов: резкое движение цены за rolling-окно.
+﻿"""Скринер импульсов: резкое движение цены за rolling-окно.
 
 Режимы работы:
 - Опрос по REST (свечи) — периодический скан по расписанию.
@@ -77,7 +77,7 @@ async def _scan_one(
     impulse_cfg: ImpulseConfig,
     turnover_24h: float,
 ) -> ImpulseSignal | None:
-    from bot_screener_klin.fetcher import Fetcher
+    from core.screener_fetcher import Fetcher
 
     assert isinstance(fetcher, Fetcher)
 
@@ -103,7 +103,7 @@ async def scan_once(
     cfg: dict, impulse_cfg: ImpulseConfig, metrics: ScreenerMetrics
 ) -> None:
     from bot_screener_impulse.printer import print_results
-    from bot_screener_klin.fetcher import Fetcher
+    from core.screener_fetcher import Fetcher
 
     fetcher = Fetcher(
         api_key=cfg["api_key"],
@@ -315,7 +315,7 @@ async def run_continuous(
 
 
 async def _fetch_universe_symbols(cfg: dict) -> list[str]:
-    from bot_screener_klin.fetcher import Fetcher
+    from core.screener_fetcher import Fetcher
 
     fetcher = Fetcher(
         api_key=cfg["api_key"],
@@ -329,7 +329,7 @@ async def _fetch_universe_symbols(cfg: dict) -> list[str]:
 
 
 async def _fetch_tickers_map(cfg: dict) -> list[dict]:
-    from bot_screener_klin.fetcher import Fetcher
+    from core.screener_fetcher import Fetcher
 
     fetcher = Fetcher(
         api_key=cfg["api_key"],

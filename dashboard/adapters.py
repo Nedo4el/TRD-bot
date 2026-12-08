@@ -1,4 +1,4 @@
-"""Адаптеры запуска всех скринеров и нормализация результатов.
+﻿"""Адаптеры запуска всех скринеров и нормализация результатов.
 
 Каждый адаптер читает .env своего скринера, сканирует ограниченное
 число самых ликвидных пар и возвращает список Signal. Сетевые и
@@ -35,6 +35,20 @@ _WEAK = 5.0
 def _now_iso() -> str:
     """Текущее время в UTC (ISO-8601)."""
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+_TIMEFRAME_MS = {"D": 86_400_000, "W": 604_800_000, "M": 2_592_000_000}
+
+
+def _timeframe_ms(timeframe: str) -> int:
+    """Длительность свечи в миллисекундах (Bybit: D/W/M или минуты)."""
+    unit = timeframe.strip().upper()
+    if unit in _TIMEFRAME_MS:
+        return _TIMEFRAME_MS[unit]
+    try:
+        return int(unit) * 60_000
+    except ValueError:
+        return 86_400_000
 
 
 def _env(spec: ScreenerSpec) -> ScreenerEnv:
@@ -154,109 +168,139 @@ async def scan_impulse(spec: ScreenerSpec) -> list[Signal]:
     return await _batched(spec, universe, 10, work)
 
 
-async def scan_klin(spec: ScreenerSpec) -> list[Signal]:
-    """Сжатие диапазона: клинья, треугольники, BB/ATR-компрессия."""
-    from bot_screener_klin.scanner import scan_symbol
+async def scan_extremes(spec: ScreenerSpec) -> list[Signal]:
+    """У хая/лоя: цена в ``ZONE_PCT`` от исторического ATH/ATL.
+
+    История качается дневными свечами с пагинацией (по умолчанию — вся
+    доступная у Bybit, ~10 лет). У ATH ждём отбой вниз (SHORT), у ATL —
+    вверх (LONG). Сканируется редко (раз в час): экстремумы меняются
+    медленно, а полная история — тяжёлый запрос.
+    """
+    from bot_screener_extremes.scanner import detect_signal
 
     env = _env(spec)
-    timeframes = env.names("TIMEFRAMES", ("1", "3", "5"))
-    lookback = env.integer("LOOKBACK_BARS", 50)
-    min_score = env.integer("MIN_SCORE", 40)
+    timeframe = env.string("TIMEFRAME", "D")
+    zone_pct = max(1.0, env.number("ZONE_PCT", 20.0))
+    history_days = env.integer("HISTORY_DAYS", 0)
+    max_history_days = max(30, env.integer("MAX_HISTORY_DAYS", 3650))
+    min_candles = max(2, env.integer("MIN_HISTORY_CANDLES", 30))
     max_price = env.number("MAX_PRICE", 0.0)
-    spread_max = env.number("SPREAD_MAX_PCT", 0.05)
     fetcher = _new_fetcher(env)
     universe = await _universe(fetcher, env, spec, 10_000_000)
-    spread_cache: dict[str, float] = {}
+
+    now_ms = int(time.time() * 1000)
+    days = history_days if history_days > 0 else max_history_days
+    start_ms = now_ms - days * 86_400_000
+    candle_ms = _timeframe_ms(timeframe)
 
     async def work(item: tuple[str, float]) -> list[Signal]:
         symbol, turnover = item
-        found: list[Signal] = []
-        for timeframe in timeframes:
-            candles = await fetcher.get_klines(symbol, timeframe, lookback)
-            if not candles:
-                continue
-            if max_price > 0 and candles[-1]["close"] > max_price:
-                continue
-            spread = spread_cache.get(symbol)
-            if spread is None:
-                spread = await fetcher.get_spread(symbol)
-                spread_cache[symbol] = spread
-            if spread > spread_max:
-                continue
-            result = scan_symbol(
-                symbol,
-                f"{timeframe}m",
-                candles,
-                turnover_24h=turnover,
-                spread_pct=spread,
-            )
-            if not result.squeeze_type or result.score < min_score:
-                continue
-            found.append(
-                make_signal(
-                    screener=spec.name,
-                    title=spec.title,
-                    symbol=symbol,
-                    side=result.direction or "NEUTRAL",
-                    price=result.price,
-                    score=result.score,
-                    label=result.squeeze_type.value,
-                    turnover_24h=turnover,
-                    found_at=_now_iso(),
-                    detail={
-                        "timeframe": f"{timeframe}m",
-                        "adx": round(result.adx_value, 1),
-                        "atr_pct": round(result.atr_percent, 2),
-                        "bb_width": round(result.bb_width, 2),
-                        "stop": round(result.stop_loss, 8),
-                        "take": round(result.take_profit, 8),
-                    },
-                )
-            )
-        return found
-
-    return await _batched(spec, universe, 10, work)
-
-
-async def scan_uzkiy(spec: ScreenerSpec) -> list[Signal]:
-    """Узкий диапазон: доля тихих свечей в выборке."""
-    from bot_screener_uzkiy.scanner import ScanConfig, analyze_symbol
-
-    env = _env(spec)
-    cfg = ScanConfig(max_price=env.number("MAX_PRICE", 0.0))
-    timeframe = env.string("TIMEFRAME", "1")
-    lookback = env.integer("LOOKBACK_BARS", 100)
-    fetcher = _new_fetcher(env)
-    universe = await _universe(fetcher, env, spec, 30_000_000)
-
-    async def work(item: tuple[str, float]) -> list[Signal]:
-        symbol, turnover = item
-        candles = await fetcher.get_klines(symbol, timeframe, lookback)
-        result = analyze_symbol(
-            symbol,
-            timeframe,
-            candles,
-            cfg=cfg,
-            turnover_24h=turnover,
+        raw = await fetcher.get_klines_range(
+            symbol=symbol,
+            interval=timeframe,
+            start_ms=start_ms,
+            end_ms=now_ms,
+            limit=1000,
         )
-        if result.price <= 0:
+        rows = [
+            row
+            for row in sorted(raw, key=lambda candle: int(candle["open_time"]))
+            if int(row["open_time"]) + candle_ms <= now_ms
+        ]
+        if len(rows) < min_candles:
             return []
-        quiet_ratio = result.quiet_candles / max(1, result.total_candles)
+        price = float(rows[-1]["close"])
+        if price <= 0 or (max_price > 0 and price > max_price):
+            return []
+        extremes, signal = detect_signal(rows, zone_pct)
+        if signal is None:
+            return []
+        dist_ath = (extremes.ath - price) / extremes.ath * 100
+        dist_atl = (price - extremes.atl) / extremes.atl * 100
+        history = (extremes.last_open_time - extremes.first_open_time) / 86_400_000
+        score = 100.0 * (1 - signal.distance_pct / zone_pct)
+        word = "хай" if signal.extreme == "ath" else "лой"
         return [
             make_signal(
                 screener=spec.name,
                 title=spec.title,
                 symbol=symbol,
-                price=result.price,
-                score=round(quiet_ratio * 100, 1),
-                label=result.status,
+                side=signal.side,
+                price=price,
+                score=round(max(0.0, min(100.0, score)), 1),
+                label=f"{word} {signal.distance_pct:.1f}%",
                 turnover_24h=turnover,
                 found_at=_now_iso(),
                 detail={
-                    "timeframe": timeframe,
-                    "avg_width_pct": round(result.avg_width_pct, 2),
-                    "max_width_pct": round(result.max_width_pct, 2),
-                    "quiet": f"{result.quiet_candles}/{result.total_candles}",
+                    "extreme": signal.extreme,
+                    "level": round(signal.level, 8),
+                    "distance_pct": round(signal.distance_pct, 2),
+                    "ath": round(extremes.ath, 8),
+                    "atl": round(extremes.atl, 8),
+                    "dist_to_ath_pct": round(dist_ath, 2),
+                    "dist_to_atl_pct": round(dist_atl, 2),
+                    "history_days": round(history, 1),
+                    "candles": extremes.candles,
+                },
+            )
+        ]
+
+    return await _batched(spec, universe, 10, work)
+
+
+async def scan_streak(spec: ScreenerSpec) -> list[Signal]:
+    """Серии свечей: ``MIN_STREAK``+ подряд однонаправленных закрытых свечей.
+
+    Проверяются таймфреймы из ``TIMEFRAMES`` (по умолчанию 1м и 5м).
+    Текущая незакрытая свеча отбрасывается, поэтому серия не «мигает»
+    внутри бара.
+    """
+    from bot_screener_streak.scanner import last_streak
+
+    env = _env(spec)
+    timeframes = env.names("TIMEFRAMES", ("1", "5"))
+    min_streak = max(2, env.integer("MIN_STREAK", 4))
+    lookback = max(min_streak + 1, env.integer("LOOKBACK_BARS", 50))
+    max_price = env.number("MAX_PRICE", 0.0)
+    fetcher = _new_fetcher(env)
+    universe = await _universe(fetcher, env, spec, 10_000_000)
+
+    async def work(item: tuple[str, float]) -> list[Signal]:
+        symbol, turnover = item
+        found: list[tuple[str, str, int]] = []
+        price = 0.0
+        for timeframe in timeframes:
+            raw = await fetcher.get_klines(symbol, timeframe, lookback)
+            if len(raw) < min_streak + 1:
+                continue
+            rows = sorted(raw, key=lambda candle: int(candle["open_time"]))[:-1]
+            side, count = last_streak(rows)
+            if count < min_streak:
+                continue
+            price = float(rows[-1]["close"])
+            found.append((timeframe, side, count))
+        if not found or price <= 0:
+            return []
+        if max_price > 0 and price > max_price:
+            return []
+        best_tf, best_side, best_count = max(found, key=lambda row: row[2])
+        del best_tf
+        label = " · ".join(f"{tf}м ×{count}" for tf, _, count in found)
+        return [
+            make_signal(
+                screener=spec.name,
+                title=spec.title,
+                symbol=symbol,
+                side=best_side,
+                price=price,
+                score=min(100.0, best_count * 15.0),
+                label=label,
+                turnover_24h=turnover,
+                found_at=_now_iso(),
+                detail={
+                    "streaks": {tf: count for tf, _, count in found},
+                    "sides": {tf: side for tf, side, _ in found},
+                    "min_streak": min_streak,
                 },
             )
         ]
@@ -703,85 +747,6 @@ def _all_coins_sort_key(sort_mode: str) -> Callable[[Signal], Any]:
     return _key
 
 
-async def scan_zakonomer(spec: ScreenerSpec) -> list[Signal]:
-    """Закономерность: частота прострелов >= SPIKE_PCT за период."""
-    from bot_screener_zakonomer.scanner import SpikeConfig, analyze_symbol
-
-    env = _env(spec)
-    min_turnover = env.number("MIN_TURNOVER_24H", 30_000_000)
-    exclude = env.names("EXCLUDE_SYMBOLS", ())
-    lookback_days = env.integer("LOOKBACK_DAYS", 30)
-    timeframe = env.string("TIMEFRAME", "1")
-    cfg = SpikeConfig(
-        spike_pct=env.number("SPIKE_PCT", 0.03),
-        window_sec=env.integer("SPIKE_WINDOW_SEC", 20),
-        cooldown_sec=env.integer("SPIKE_COOLDOWN_SEC", 60),
-        lookback_days=lookback_days,
-        interval=timeframe,
-        min_turnover_24h=min_turnover,
-        max_price=env.number("MAX_PRICE", 0.0),
-        exclude_symbols=exclude,
-    )
-    fetcher = _new_fetcher(env)
-    universe = await _universe(fetcher, env, spec, min_turnover)
-    now_ms = int(time.time() * 1000)
-    start_ms = now_ms - lookback_days * 24 * 3600 * 1000
-
-    async def work(item: tuple[str, float]) -> list[Signal]:
-        symbol, turnover = item
-        candles = await fetcher.get_klines_range(
-            symbol=symbol,
-            interval=timeframe,
-            start_ms=start_ms,
-            end_ms=now_ms,
-            limit=1000,
-        )
-        if not candles:
-            return []
-        stats = analyze_symbol(symbol, candles, cfg=cfg)
-        if stats is None or stats.total <= 0:
-            return []
-        if stats.longs > stats.shorts:
-            side = "LONG"
-        elif stats.shorts > stats.longs:
-            side = "SHORT"
-        else:
-            side = "NEUTRAL"
-        last_spike = stats.spikes[-1] if stats.spikes else None
-        return [
-            make_signal(
-                screener=spec.name,
-                title=spec.title,
-                symbol=symbol,
-                side=side,
-                price=last_spike.price if last_spike else 0.0,
-                score=min(100.0, stats.total * 5.0),
-                label=f"{stats.total} спайков",
-                turnover_24h=turnover,
-                found_at=_now_iso(),
-                detail={
-                    "longs": stats.longs,
-                    "shorts": stats.shorts,
-                    "days": lookback_days,
-                    "max_bar_range_pct": round(
-                        stats.max_bar_range_pct,
-                        2,
-                    ),
-                    "last_spike": (
-                        {
-                            "ts_ms": last_spike.ts_ms,
-                            "direction": last_spike.direction,
-                            "move_pct": round(last_spike.move_pct, 2),
-                        }
-                        if last_spike
-                        else None
-                    ),
-                },
-            )
-        ]
-
-    return await _batched(spec, universe, 5, work)
-
 
 def _refresh_poc(symbol: str, env_file: Path) -> Any:
     """Посчитать POC одного символа (sync: вызывается из потока)."""
@@ -886,13 +851,12 @@ async def scan_poc(spec: ScreenerSpec) -> list[Signal]:
 
 ADAPTERS: dict[str, Callable[[ScreenerSpec], Awaitable[list[Signal]]]] = {
     "impulse": scan_impulse,
-    "klin": scan_klin,
-    "uzkiy": scan_uzkiy,
     "krugloe": scan_krugloe,
     "trend": scan_trend,
     "flat": scan_flat,
+    "extremes": scan_extremes,
+    "streak": scan_streak,
     "pump": scan_pump,
-    "zakonomer": scan_zakonomer,
     "yrovni": scan_poc,
     "all": scan_all_coins,
 }

@@ -1,4 +1,4 @@
-"""Скринер круглых чисел — поиск близости к психологическим уровням.
+﻿"""Скринер круглых чисел — поиск близости к психологическим уровням.
 
 Запуск:  python bot_screener_krugloe/main.py
 Остановка: Ctrl+C
@@ -55,7 +55,7 @@ async def _scan_one(
     turnover: float,
 ) -> RoundSignal | None:
     """Просканировать один символ."""
-    from bot_screener_klin.fetcher import Fetcher
+    from core.screener_fetcher import Fetcher
 
     assert isinstance(fetcher, Fetcher)
 
@@ -87,7 +87,7 @@ async def scan_once(
     metrics: ScreenerMetrics,
 ) -> None:
     """Один прогон сканирования."""
-    from bot_screener_klin.fetcher import Fetcher
+    from core.screener_fetcher import Fetcher
 
     fetcher = Fetcher(
         api_key=env_cfg["api_key"],
