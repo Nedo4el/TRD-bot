@@ -1,4 +1,4 @@
-﻿"""Адаптеры запуска всех скринеров и нормализация результатов.
+"""Адаптеры запуска всех скринеров и нормализация результатов.
 
 Каждый адаптер читает .env своего скринера, сканирует ограниченное
 число самых ликвидных пар и возвращает список Signal. Сетевые и
@@ -249,43 +249,57 @@ async def scan_extremes(spec: ScreenerSpec) -> list[Signal]:
 
 
 async def scan_streak(spec: ScreenerSpec) -> list[Signal]:
-    """Серии свечей: ``MIN_STREAK``+ подряд однонаправленных закрытых свечей.
+    """Серии свечей: ``MIN_STREAK``+ однонаправленных закрытых свечей.
+
+    Дополнительно ловится «почти серия»: ``MIX_SAME`` свечей из
+    ``MIX_WINDOW`` в одну сторону и остальные в обратную, при суммарном
+    ходе цены не меньше ``MIX_MOVE_PCT``%.
 
     Проверяются таймфреймы из ``TIMEFRAMES`` (по умолчанию 1м и 5м).
     Текущая незакрытая свеча отбрасывается, поэтому серия не «мигает»
     внутри бара.
     """
-    from bot_screener_streak.scanner import last_streak
+    from bot_screener_streak.scanner import last_mixed, last_streak
 
     env = _env(spec)
     timeframes = env.names("TIMEFRAMES", ("1", "5"))
     min_streak = max(2, env.integer("MIN_STREAK", 4))
-    lookback = max(min_streak + 1, env.integer("LOOKBACK_BARS", 50))
+    mix_window = max(3, env.integer("MIX_WINDOW", 7))
+    mix_same = max(2, min(mix_window - 1, env.integer("MIX_SAME", 6)))
+    mix_move = max(0.0, env.number("MIX_MOVE_PCT", 3.0))
+    needed = max(min_streak, mix_window) + 1
+    lookback = max(needed, env.integer("LOOKBACK_BARS", 50))
     max_price = env.number("MAX_PRICE", 0.0)
     fetcher = _new_fetcher(env)
     universe = await _universe(fetcher, env, spec, 10_000_000)
 
     async def work(item: tuple[str, float]) -> list[Signal]:
         symbol, turnover = item
-        found: list[tuple[str, str, int]] = []
+        found: list[tuple[str, str, int, float]] = []
         price = 0.0
         for timeframe in timeframes:
             raw = await fetcher.get_klines(symbol, timeframe, lookback)
-            if len(raw) < min_streak + 1:
+            if len(raw) < needed:
                 continue
             rows = sorted(raw, key=lambda candle: int(candle["open_time"]))[:-1]
             side, count = last_streak(rows)
+            move = 0.0
             if count < min_streak:
+                side, count, move = last_mixed(rows, mix_window, mix_same, mix_move)
+            if count <= 0:
                 continue
             price = float(rows[-1]["close"])
-            found.append((timeframe, side, count))
+            found.append((timeframe, side, count, move))
         if not found or price <= 0:
             return []
         if max_price > 0 and price > max_price:
             return []
-        best_tf, best_side, best_count = max(found, key=lambda row: row[2])
+        best_tf, best_side, best_count, _ = max(found, key=lambda row: row[2])
         del best_tf
-        label = " · ".join(f"{tf}м ×{count}" for tf, _, count in found)
+        parts = [
+            f"{tf}м {count}/{mix_window} {move:+.1f}%" if move else f"{tf}м ×{count}"
+            for tf, _, count, move in found
+        ]
         return [
             make_signal(
                 screener=spec.name,
@@ -294,13 +308,17 @@ async def scan_streak(spec: ScreenerSpec) -> list[Signal]:
                 side=best_side,
                 price=price,
                 score=min(100.0, best_count * 15.0),
-                label=label,
+                label=" · ".join(parts),
                 turnover_24h=turnover,
                 found_at=_now_iso(),
                 detail={
-                    "streaks": {tf: count for tf, _, count in found},
-                    "sides": {tf: side for tf, side, _ in found},
+                    "streaks": {tf: count for tf, _, count, _ in found},
+                    "sides": {tf: side for tf, side, _, _ in found},
+                    "moves": {tf: round(move, 2) for tf, _, _, move in found if move},
                     "min_streak": min_streak,
+                    "mix_window": mix_window,
+                    "mix_same": mix_same,
+                    "mix_move_pct": mix_move,
                 },
             )
         ]
@@ -745,7 +763,6 @@ def _all_coins_sort_key(sort_mode: str) -> Callable[[Signal], Any]:
         return 0
 
     return _key
-
 
 
 def _refresh_poc(symbol: str, env_file: Path) -> Any:

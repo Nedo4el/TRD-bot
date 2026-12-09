@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
+
 from bot_screener_extremes.scanner import detect_signal, find_extremes
-from bot_screener_streak.scanner import last_streak
+from bot_screener_streak.scanner import last_mixed, last_streak
 
 
 def _candle(open_: float, close: float, high: float, low: float, ts: int) -> dict:
@@ -92,3 +94,32 @@ def test_last_streak_doji_breaks() -> None:
     ]
 
     assert last_streak(candles) == ("LONG", 2)
+
+
+def test_last_mixed_six_of_seven_long() -> None:
+    candles = [_candle(100, 104, 104, 100, i) for i in range(6)]
+    candles.append(_candle(104, 103, 104, 102, 6))  # одна обратная
+
+    assert last_mixed(candles) == ("LONG", 6, pytest.approx(3.0))
+
+
+def test_last_mixed_needs_three_percent_move() -> None:
+    candles = [_candle(100, 100.4, 100.4, 100, i) for i in range(6)]
+    candles.append(_candle(100.4, 100.3, 100.4, 100.2, 6))
+
+    assert last_mixed(candles) == ("", 0, 0.0)
+
+
+def test_last_mixed_doji_breaks_pattern() -> None:
+    candles = [_candle(100, 104, 104, 100, i) for i in range(5)]
+    candles.append(_candle(104, 104, 104, 104, 5))  # дожи
+    candles.append(_candle(104, 105, 105, 104, 6))
+
+    assert last_mixed(candles) == ("", 0, 0.0)
+
+
+def test_last_mixed_short() -> None:
+    candles = [_candle(104, 100, 104, 100, i) for i in range(6)]
+    candles.append(_candle(100.5, 100.88, 101, 100.4, 6))
+
+    assert last_mixed(candles) == ("SHORT", 6, pytest.approx(-3.0))
