@@ -746,7 +746,9 @@
         <option value="NEUTRAL">NEUTRAL</option>
       </select>
       <select class="scr-sort" data-scr="krugloe">
-        <option value="score_desc" selected>Оценка ↓</option>
+        <option value="distance_asc" selected>Ближе к уровню ↑</option>
+        <option value="distance_desc">Дальше от уровня ↓</option>
+        <option value="score_desc">Оценка ↓</option>
         <option value="score_asc">Оценка ↑</option>
         <option value="time_desc">Время ↓</option>
         <option value="symbol">Монета</option>
@@ -1450,6 +1452,8 @@ function sortKeyFns() {
   return {
     score_desc:  (s) => -score(s),
     score_asc:   (s) => score(s),
+    distance_asc:  (s) => d(s, "distance_pct", Infinity),
+    distance_desc: (s) => -d(s, "distance_pct", -Infinity),
     time_desc:   (s) => -new Date(s.found_at).getTime(),
     symbol:      (s) => String(s.symbol),
     screener:    (s) => String(s.screener),
@@ -3613,7 +3617,16 @@ function renderLevels() {
     const signals = (levelsLastData.signals || [])
       .filter((s) => s.screener === screener)
       .filter((s) => !pinnedOnly[screener] || s.pinned)
-      .sort((a, b) => new Date(b.found_at || 0) - new Date(a.found_at || 0));
+      .sort((a, b) => {
+        // Где есть расстояние до уровня — ближние сверху, остальные по времени.
+        const da = a.detail?.distance_pct;
+        const db = b.detail?.distance_pct;
+        const hasA = da !== undefined && da !== null;
+        const hasB = db !== undefined && db !== null;
+        if (hasA && hasB && da !== db) return da - db;
+        if (hasA !== hasB) return hasA ? -1 : 1;
+        return new Date(b.found_at || 0) - new Date(a.found_at || 0);
+      });
     const rows = signals.map((s) => {
       const pinBtn = s.pinned
         ? `<button class="levels-pin" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" data-pinned="1" title="Открепить">★</button>`
