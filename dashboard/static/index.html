@@ -1012,19 +1012,19 @@
     <div class="settings-panel env-panel" data-env-panel="yrovni"></div>
     <h3 style="margin: 14px 0 8px; font-size: 13px; color: var(--muted);
         text-transform: uppercase; letter-spacing: .6px;">
-      Сигналы скринера «Уровни POC»
+      POC-уровни у цены (скринер «Уровни POC»)
     </h3>
     <div class="table-wrap" style="max-height: 40vh;">
       <table>
         <thead>
           <tr>
-            <th>Монета</th><th>Направление</th><th>Вход (уровень)</th>
-            <th>Цена</th><th>До уровня</th><th>Окна</th><th>Оценка</th>
-            <th>Найдено (МСК)</th><th>Закреплён</th><th>Действие</th>
+            <th>Монета</th><th>Направление</th><th>Уровень POC</th>
+            <th>Цена</th><th>До уровня</th><th>В зоне</th><th>Окна</th>
+            <th>Объём</th><th>Уровней</th>
           </tr>
         </thead>
         <tbody id="pocScreenerBody">
-          <tr><td colspan="10" class="empty">Загрузка…</td></tr>
+          <tr><td colspan="9" class="empty">Загрузка…</td></tr>
         </tbody>
       </table>
     </div>
@@ -1629,7 +1629,6 @@ function render() {
   $("updated").textContent = "обновлено " + fmtClock(state.generated_at);
   $("liveDot").className = "dot";
   renderComboTables();
-  renderPocScreener();
   renderScreenerChrome();
 }
 
@@ -2327,7 +2326,7 @@ document.addEventListener("click", (e) => {
     }
     if (btn.dataset.refresh) {
       const name = btn.dataset.refresh;
-      if (name === "poc") { loadPocSignals(); load(); }
+      if (name === "poc") { loadPocSignals(); loadPocLevels(); load(); }
       else if (name === "trend") loadTrendSignals();
       else if (name === "extremes" || name === "streak") loadLevels();
       else load();
@@ -3011,7 +3010,7 @@ const TAB_LOADERS = {
   extremes: loadLevels,
   streak: loadLevels,
   pump: load,
-  poc: () => { loadPocSignals(); switchPocSubTab("all"); },
+  poc: () => { loadPocLevels(); loadPocSignals(); switchPocSubTab("all"); },
   robots: () => { loadRobots(); switchRobotSubTab("robots"); },
   hold: () => switchHoldRobot(holdRobot),
   positions: loadPositions,
@@ -3049,8 +3048,6 @@ function switchPocSubTab(sub) {
   } else if (sub === "pinned") {
     $("pocSubPinned").classList.add("active");
   }
-  pinnedOnly.yrovni = sub === "pinned";
-  renderPocScreener();
   renderPocSignals($pocLastData || { signals: [] });
 }
 
@@ -3367,81 +3364,43 @@ function renderPocSignals(data) {
   });
 }
 
-function renderPocScreener() {
+async function loadPocLevels() {
   const body = $("pocScreenerBody");
   if (!body) return;
-  let signals = (state.signals || []).filter((s) => s.screener === "yrovni");
-  if (pinnedOnly.yrovni) signals = signals.filter((s) => s.pinned);
-  signals = signals
-    .slice()
-    .sort((a, b) => (b.score || 0) - (a.score || 0));
-  const rows = signals.map((s) => {
-    const d = s.detail || {};
-    const dist =
-      d.distance_pct !== undefined && d.distance_pct !== null
-        ? (Number(d.distance_pct) * 100).toFixed(2) + "%"
-        : "—";
-    const windows = d.windows || "";
-    const score =
-      s.score !== null && s.score !== undefined ? s.score.toFixed(1) : "—";
-    const pinBtn = s.pinned
-      ? `<button class="levels-pin" data-symbol="${esc(s.symbol)}" data-pinned="1" title="Открепить">★</button>`
-      : `<button class="levels-pin" data-symbol="${esc(s.symbol)}" data-pinned="0" title="Закрепить">☆</button>`;
-    const delBtn = `<button class="levels-del" data-symbol="${esc(s.symbol)}" title="Удалить">✕</button>`;
-    const side = esc(s.side || "NEUTRAL");
+  try {
+    const res = await fetch("/api/poc-levels", { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    renderPocLevels(data.rows || []);
+  } catch (err) {
+    body.innerHTML =
+      `<tr><td colspan="9" class="empty">Ошибка: ${esc(err.message)}</td></tr>`;
+  }
+}
+
+function renderPocLevels(rows) {
+  const body = $("pocScreenerBody");
+  if (!body) return;
+  const html = rows.map((row) => {
+    const side = esc(row.side || "NEUTRAL");
+    const dist = (Number(row.distance_pct || 0) * 100).toFixed(2) + "%";
+    const inZone = row.in_zone
+      ? '<span style="color:var(--green)">да</span>'
+      : '<span class="muted">нет</span>';
     return `<tr>
-      <td class="sym" data-symbol="${esc(s.symbol)}" title="Открыть в Tiger Trade">${esc(s.symbol)}</td>
+      <td class="sym" data-symbol="${esc(row.symbol)}" title="Открыть в Tiger Trade">${esc(row.symbol)}</td>
       <td><span class="badge ${side}">${side}</span></td>
-      <td>${fmtPrice(s.price)}</td>
-      <td>${fmtPrice(d.price)}</td>
+      <td>${fmtPrice(row.level)}</td>
+      <td>${fmtPrice(row.price)}</td>
       <td>${dist}</td>
-      <td class="muted" style="font-size:12px">${esc(windows)}</td>
-      <td>${score}</td>
-      <td class="time">${fmtClock(s.found_at)}</td>
-      <td>${pinBtn}</td>
-      <td>${delBtn}</td>
+      <td>${inZone}</td>
+      <td class="muted" style="font-size:12px">${esc(row.windows || "")}</td>
+      <td>${fmtTurnover(row.volume)}</td>
+      <td>${row.levels ?? "—"}</td>
     </tr>`;
   }).join("");
-  const emptyText = pinnedOnly.yrovni
-    ? "Нет избранных сигналов — нажмите ☆ у сигнала."
-    : "Сигналов нет — нажмите «Сканировать».";
-  body.innerHTML = rows || `<tr><td colspan="10" class="empty">${emptyText}</td></tr>`;
-  body.querySelectorAll(".levels-pin").forEach((btn) => {
-    btn.addEventListener("click", () =>
-      toggleYrovniPin(btn.dataset.symbol, btn.dataset.pinned === "1"));
-  });
-  body.querySelectorAll(".levels-del").forEach((btn) => {
-    btn.addEventListener("click", () => deleteYrovniSignal(btn.dataset.symbol));
-  });
-}
-
-async function toggleYrovniPin(symbol, pinned) {
-  try {
-    const res = await fetch("/api/signals/pin", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ screener: "yrovni", symbol, pinned: !pinned }),
-    });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    load();
-  } catch (err) {
-    toast("Не удалось закрепить: " + err.message, true);
-  }
-}
-
-async function deleteYrovniSignal(symbol) {
-  if (!confirm("Удалить этот сигнал?")) return;
-  try {
-    const res = await fetch("/api/signals/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ screener: "yrovni", symbol }),
-    });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    load();
-  } catch (err) {
-    toast("Не удалось удалить: " + err.message, true);
-  }
+  body.innerHTML = html ||
+    `<tr><td colspan="9" class="empty">Уровней нет — зайдите позже или нажмите «Сканировать».</td></tr>`;
 }
 
 async function togglePocPin(signalId) {

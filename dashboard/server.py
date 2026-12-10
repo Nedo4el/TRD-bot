@@ -238,6 +238,20 @@ async def api_poc_signals(request: Request) -> JSONResponse:
     return JSONResponse(store.snapshot(), headers=_NO_CACHE)
 
 
+async def api_poc_levels(request: Request) -> JSONResponse:
+    """Текущие POC-уровни (ближайший кластер) по вселенной скринера."""
+    from dashboard.poc_levels import poc_level_snapshot
+
+    try:
+        rows = await poc_level_snapshot()
+    except Exception as exc:  # noqa: BLE001 — сеть/БД не должны ронять UI
+        logger.warning("POC-уровни недоступны: %s", exc)
+        return JSONResponse(
+            {"ok": False, "error": str(exc), "rows": []}, status_code=503
+        )
+    return JSONResponse({"ok": True, "rows": rows}, headers=_NO_CACHE)
+
+
 async def api_poc_confirm(request: Request) -> JSONResponse:
     """Подтвердить POC-сигнал: {"signal_id": "..."}."""
     try:
@@ -1024,6 +1038,7 @@ def create_app() -> Starlette:
         Route("/api/trend-signals", api_trend_signals),
         Route("/api/signal", api_signal_receive, methods=["POST"]),
         Route("/api/poc-signals", api_poc_signals),
+        Route("/api/poc-levels", api_poc_levels),
         Route("/api/poc-signals/confirm", api_poc_confirm, methods=["POST"]),
         Route("/api/poc-signals/clear", api_poc_signals_clear, methods=["POST"]),
         Route("/api/poc-signals/pin", api_poc_signal_pin, methods=["POST"]),
