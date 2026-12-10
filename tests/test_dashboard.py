@@ -135,6 +135,29 @@ def test_store_keeps_best_signal_per_symbol(store: SignalStore) -> None:
     assert status["error"] is None
 
 
+def test_store_keeps_pinned_signal_across_scans(store: SignalStore) -> None:
+    store.set_result(
+        "impulse",
+        [_signal("AAAUSDT", 10.0), _signal("BBBUSDT", 5.0)],
+        1.0,
+        "2026-01-01T00:01:00+00:00",
+    )
+    store.pin_signal("impulse", "AAAUSDT", True)
+
+    store.set_result(
+        "impulse",
+        [_signal("AAAUSDT", 12.0), _signal("BBBUSDT", 6.0)],
+        1.0,
+        "2026-01-01T00:02:00+00:00",
+    )
+
+    pinned = {
+        item["symbol"]: item["pinned"]
+        for item in store.snapshot()["signals"]
+    }
+    assert pinned == {"AAAUSDT": True, "BBBUSDT": False}
+
+
 def test_store_tracks_running_and_errors(store: SignalStore) -> None:
     store.mark_running("impulse")
     assert store.snapshot()["screeners"][0]["running"] is True

@@ -463,6 +463,7 @@ async def scan_flat(spec: ScreenerSpec) -> list[Signal]:
     env = _env(spec)
     params = FlatParams.from_values(env.as_mapping())
     timeframe = env.string("TIMEFRAME", "5")
+    max_price = env.number("MAX_PRICE", 0.0)
     lookback = max(120, params.adx_period * 4)
     fetcher = _new_fetcher(env)
     universe = await _universe(fetcher, env, spec, 30_000_000)
@@ -489,6 +490,8 @@ async def scan_flat(spec: ScreenerSpec) -> list[Signal]:
         if decision.action not in ("buy", "sell"):
             return []
         entry = decision.entry_price or 0.0
+        if max_price > 0 and entry > max_price:
+            return []
         side = "LONG" if decision.action == "buy" else "SHORT"
         detail: dict[str, Any] = {
             "timeframe": timeframe,

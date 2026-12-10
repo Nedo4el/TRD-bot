@@ -664,6 +664,10 @@
           </select>
         </div>
       </div>
+      <div style="margin-top:14px; border-top:1px solid var(--border); padding-top:12px;">
+        <h3 style="margin-bottom:10px;"><span class="dot"></span> Монеты (bot_screener_impulse/.env)</h3>
+        <div class="env-inline" data-env-inline="impulse"></div>
+      </div>
       <div class="sp-actions">
         <button class="primary" id="impTabApply">Применить настройки</button>
         <button id="impTabReset">Сбросить</button>
@@ -717,10 +721,12 @@
       <button data-stop="krugloe" hidden>Остановить</button>
       <button data-refresh="krugloe">Обновить</button>
       <button data-clear="krugloe">Очистить сигналы</button>
+      <button data-settings="krugloe">⚙ Настройки</button>
       <span class="scr-auto" data-auto="krugloe"></span>
       <span class="muted scr-meta" data-meta="krugloe">—</span>
     </div>
     <div class="scr-progress" data-progress="krugloe"></div>
+    <div class="settings-panel env-panel" data-env-panel="krugloe"></div>
     <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
       <button class="tab-btn active" data-pin-scr="krugloe" data-pin-tab="all">Все сигналы</button>
       <button class="tab-btn" data-pin-scr="krugloe" data-pin-tab="pinned">Избранные</button>
@@ -767,10 +773,12 @@
       <button data-stop="trend" hidden>Остановить</button>
       <button data-refresh="trend">Обновить</button>
       <button data-clear="trend">Очистить сигналы</button>
+      <button data-settings="trend">⚙ Настройки</button>
       <span class="scr-auto" data-auto="trend"></span>
       <span class="muted scr-meta" data-meta="trend">—</span>
     </div>
     <div class="scr-progress" data-progress="trend"></div>
+    <div class="settings-panel env-panel" data-env-panel="trend"></div>
     <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
       <button class="tab-btn active" id="trendSubAll">Все сигналы</button>
       <button class="tab-btn" id="trendSubPinned">Избранные</button>
@@ -803,10 +811,12 @@
       <button data-stop="flat" hidden>Остановить</button>
       <button data-refresh="flat">Обновить</button>
       <button data-clear="flat">Очистить сигналы</button>
+      <button data-settings="flat">⚙ Настройки</button>
       <span class="scr-auto" data-auto="flat"></span>
       <span class="muted scr-meta" data-meta="flat">—</span>
     </div>
     <div class="scr-progress" data-progress="flat"></div>
+    <div class="settings-panel env-panel" data-env-panel="flat"></div>
     <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
       <button class="tab-btn active" data-pin-scr="flat" data-pin-tab="all">Все сигналы</button>
       <button class="tab-btn" data-pin-scr="flat" data-pin-tab="pinned">Избранные</button>
@@ -853,10 +863,12 @@
       <button data-stop="extremes" hidden>Остановить</button>
       <button data-refresh="extremes">Обновить</button>
       <button data-clear="extremes">Очистить сигналы</button>
+      <button data-settings="extremes">⚙ Настройки</button>
       <span class="scr-auto" data-auto="extremes"></span>
       <span class="muted scr-meta" data-meta="extremes">—</span>
     </div>
     <div class="scr-progress" data-progress="extremes"></div>
+    <div class="settings-panel env-panel" data-env-panel="extremes"></div>
     <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
       <button class="tab-btn active" data-pin-scr="extremes" data-pin-tab="all">Все сигналы</button>
       <button class="tab-btn" data-pin-scr="extremes" data-pin-tab="pinned">Избранные</button>
@@ -889,10 +901,12 @@
       <button data-stop="streak" hidden>Остановить</button>
       <button data-refresh="streak">Обновить</button>
       <button data-clear="streak">Очистить сигналы</button>
+      <button data-settings="streak">⚙ Настройки</button>
       <span class="scr-auto" data-auto="streak"></span>
       <span class="muted scr-meta" data-meta="streak">—</span>
     </div>
     <div class="scr-progress" data-progress="streak"></div>
+    <div class="settings-panel env-panel" data-env-panel="streak"></div>
     <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
       <button class="tab-btn active" data-pin-scr="streak" data-pin-tab="all">Все сигналы</button>
       <button class="tab-btn" data-pin-scr="streak" data-pin-tab="pinned">Избранные</button>
@@ -924,10 +938,12 @@
       <button data-stop="pump" hidden>Остановить</button>
       <button data-refresh="pump">Обновить</button>
       <button data-clear="pump">Очистить сигналы</button>
+      <button data-settings="pump">⚙ Настройки</button>
       <span class="scr-auto" data-auto="pump"></span>
       <span class="muted scr-meta" data-meta="pump">—</span>
     </div>
     <div class="scr-progress" data-progress="pump"></div>
+    <div class="settings-panel env-panel" data-env-panel="pump"></div>
     <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
       <button class="tab-btn active" data-pin-scr="pump" data-pin-tab="all">Все сигналы</button>
       <button class="tab-btn" data-pin-scr="pump" data-pin-tab="pinned">Избранные</button>
@@ -978,6 +994,7 @@
       <button data-stop="yrovni" hidden>Остановить</button>
       <button data-refresh="poc">Обновить</button>
       <button data-clear="poc">Очистить сигналы</button>
+      <button data-settings="yrovni">⚙ Настройки</button>
       <span class="scr-auto" data-auto="yrovni"></span>
       <div class="chk-field" style="margin: 0;">
         <input type="checkbox" id="autoTrade" />
@@ -986,6 +1003,7 @@
       <span class="muted scr-meta" data-meta="yrovni">—</span>
     </div>
     <div class="scr-progress" data-progress="yrovni"></div>
+    <div class="settings-panel env-panel" data-env-panel="yrovni"></div>
     <div style="margin-bottom: 10px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
       <span class="muted">Ожидают подтверждения: <b id="pocPending">0</b></span>
       <span class="muted">В работе: <b id="pocActive">0</b></span>
@@ -1493,10 +1511,12 @@ function renderComboTables() {
     const body = $("tbody_" + name);
     if (!body) continue;
     const rows = comboRows(name);
+    const emptyText = pinnedOnly[name]
+      ? "В избранном пока пусто — нажмите ☆ у сигнала."
+      : "Сигналов нет — ждём следующего сканирования.";
     body.innerHTML = rows.length
       ? rows.map((s) => comboRowHtml(name, s)).join("")
-      : `<tr><td colspan="11" class="empty">
-          Сигналов нет — ждём следующего сканирования.</td></tr>`;
+      : `<tr><td colspan="11" class="empty">${emptyText}</td></tr>`;
     body.querySelectorAll(".sig-add").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -1702,12 +1722,21 @@ const SETTINGS_PANELS = {
 };
 
 function toggleSettingsPanel(name) {
-  const panel = $(SETTINGS_PANELS[name]);
+  const panel = SETTINGS_PANELS[name]
+    ? $(SETTINGS_PANELS[name])
+    : document.querySelector(`[data-env-panel="${name}"]`);
   if (!panel) return;
   const show = !panel.classList.contains("show");
   panel.classList.toggle("show", show);
-  if (show && name === "all") loadSettings();
-  if (show && name === "impulse") loadImpulseTabSettings();
+  if (!show) return;
+  if (name === "all") {
+    loadSettings();
+  } else if (name === "impulse") {
+    loadImpulseTabSettings();
+  } else {
+    ensureEnvPanel(name).catch((err) =>
+      toast("Не удалось загрузить настройки: " + err.message, true));
+  }
 }
 
 // Импульс: настройки + модальное окно
@@ -1764,6 +1793,9 @@ async function loadImpulseTabSettings() {
     $("impTabType").value = s.impulse_type ?? "price";
     $("impTabTimeframe").value = s.timeframe || "1";
   } catch { /* ignore */ }
+  try {
+    await ensureImpulseEnvInline();
+  } catch { /* блок монет не критичен для остальных настроек */ }
 }
 
 async function applyImpulseTabSettings() {
@@ -1785,6 +1817,10 @@ async function applyImpulseTabSettings() {
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
     impulseSettings = data.settings;
+    const inline = document.querySelector('[data-env-inline="impulse"]');
+    if (inline && inline.dataset.loaded === "1") {
+      await saveEnvFields("impulse", inline);
+    }
     toast("Настройки «Импульс» сохранены, сканирование запущено");
   } catch (err) {
     toast("Не удалось сохранить: " + err.message, true);
@@ -1860,6 +1896,117 @@ async function saveAutoScan(name, box) {
   } catch (err) {
     toast("Не удалось сохранить автоскан: " + err.message, true);
   }
+}
+
+// ==================== Настройки .env скринеров ====================
+const SCREENER_TITLES = {
+  impulse: "Импульс",
+  krugloe: "Круглые числа",
+  trend: "Тренд EMA/ADX",
+  flat: "Флэт POC/VA",
+  extremes: "У хая/лоя",
+  streak: "Серии свечей",
+  pump: "Накопление",
+  yrovni: "POC-сигналы",
+};
+
+function envFieldHtml(field) {
+  let control;
+  if (field.kind === "bool") {
+    control = `<input type="checkbox" data-env-key="${esc(field.key)}"
+        ${field.value === "true" ? "checked" : ""} />`;
+  } else if (field.choices && field.choices.length) {
+    control = `<select data-env-key="${esc(field.key)}">` +
+      field.choices.map((choice) =>
+        `<option value="${esc(choice)}" ${choice === field.value ? "selected" : ""}>${esc(choice)}</option>`
+      ).join("") + "</select>";
+  } else {
+    const type = field.kind === "int" || field.kind === "number" ? "number" : "text";
+    const step = field.kind === "int" ? "1" : "any";
+    const min = field.min !== null && field.min !== undefined ? `min="${field.min}"` : "";
+    const max = field.max !== null && field.max !== undefined ? `max="${field.max}"` : "";
+    control = `<input type="${type}" step="${step}" ${min} ${max}
+        data-env-key="${esc(field.key)}" value="${esc(field.value)}" />`;
+  }
+  const help = field.help ? `<div class="muted" style="font-size:11px;">${esc(field.help)}</div>` : "";
+  return `<div class="sp-field">
+    <label>${esc(field.label)}</label>${control}${help}
+  </div>`;
+}
+
+async function loadEnvFields(name, container) {
+  const res = await fetch(
+    `/api/screener-settings/${encodeURIComponent(name)}`, { cache: "no-store" }
+  );
+  const data = await res.json();
+  if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+  container.innerHTML =
+    `<div class="sp-grid">${(data.fields || []).map(envFieldHtml).join("")}</div>`;
+  return data;
+}
+
+function collectEnvFields(container) {
+  const body = {};
+  container.querySelectorAll("[data-env-key]").forEach((el) => {
+    body[el.dataset.envKey] = el.type === "checkbox" ? el.checked : el.value;
+  });
+  return body;
+}
+
+async function saveEnvFields(name, container) {
+  const res = await fetch(
+    `/api/screener-settings/${encodeURIComponent(name)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(collectEnvFields(container)),
+    }
+  );
+  const data = await res.json();
+  if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+  return data;
+}
+
+async function ensureEnvPanel(name) {
+  const panel = document.querySelector(`[data-env-panel="${name}"]`);
+  if (!panel || panel.dataset.loaded === "1") return;
+  const fieldsHost = document.createElement("div");
+  const data = await loadEnvFields(name, fieldsHost);
+  const title = SCREENER_TITLES[name] || name;
+  panel.innerHTML = `
+    <h3><span class="dot"></span> ${esc(title)} — настройки</h3>
+    ${fieldsHost.innerHTML}
+    <div class="muted" style="font-size:12px; margin-top:10px;">${esc(data.note || "")}</div>
+    <div class="sp-actions">
+      <button class="primary env-apply">Применить</button>
+      <button class="env-reset">Вернуть из .env</button>
+    </div>`;
+  panel.querySelector(".env-apply").addEventListener("click", async () => {
+    try {
+      await saveEnvFields(name, panel);
+      toast("Настройки сохранены — применятся к следующему сканированию");
+    } catch (err) {
+      toast("Не удалось сохранить: " + err.message, true);
+    }
+  });
+  panel.querySelector(".env-reset").addEventListener("click", async () => {
+    try {
+      const host = document.createElement("div");
+      await loadEnvFields(name, host);
+      panel.querySelector(".sp-grid").replaceWith(host.firstElementChild);
+      toast("Значения перечитаны из .env");
+    } catch (err) {
+      toast("Не удалось прочитать: " + err.message, true);
+    }
+  });
+  panel.dataset.loaded = "1";
+}
+
+async function ensureImpulseEnvInline() {
+  const inline = document.querySelector('[data-env-inline="impulse"]');
+  if (!inline || inline.dataset.loaded === "1") return;
+  await loadEnvFields("impulse", inline);
+  inline.dataset.loaded = "1";
 }
 
 // ==================== Тренд-робот ====================
@@ -3420,8 +3567,11 @@ function renderLevels() {
       </tr>`;
     }).join("");
     const body = $(bodyId);
+    const emptyText = pinnedOnly[screener]
+      ? "Нет избранных сигналов — нажмите ☆ у сигнала."
+      : "Сигналов нет";
     body.innerHTML =
-      rows || `<tr><td colspan="9" class="empty">Сигналов нет</td></tr>`;
+      rows || `<tr><td colspan="9" class="empty">${emptyText}</td></tr>`;
     body.querySelectorAll(".levels-pin").forEach((btn) => {
       btn.addEventListener("click", () =>
         toggleLevelsPin(btn.dataset.screener, btn.dataset.symbol, btn.dataset.pinned === "1"));

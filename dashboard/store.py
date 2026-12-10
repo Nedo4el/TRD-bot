@@ -112,6 +112,16 @@ class SignalStore:
             previous = unique.get(signal.symbol)
             if previous is None or (signal.score or 0) > (previous.score or 0):
                 unique[signal.symbol] = signal
+        # Закреплённые сигналы остаются избранными и после нового скана.
+        pinned_symbols = {
+            signal.symbol
+            for signal in self._signals.get(name, [])
+            if signal.pinned
+        }
+        if pinned_symbols:
+            for symbol, signal in unique.items():
+                if symbol in pinned_symbols:
+                    signal.pinned = True
         ordered = sorted(
             unique.values(),
             key=lambda signal: signal.score or 0,

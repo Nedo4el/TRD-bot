@@ -44,6 +44,12 @@ from dashboard.robots import (
 )
 from dashboard.scan_mode import AUTO_SCREENER, INTERVALS, ScanModeSettings
 from dashboard.scheduler import Scheduler
+from dashboard.screener_settings import (
+    SCREENER_NOTES,
+    fields_for,
+    read_settings,
+    write_settings,
+)
 from dashboard.settings import AllCoinsSettings, ImpulseSettings
 from dashboard.store import SignalStore, now_iso
 from dashboard.symbols import SymbolsCache
@@ -449,6 +455,51 @@ async def api_auto_scan_post(request: Request) -> JSONResponse:
     )
     return JSONResponse(
         {"ok": True, "screener": screener, **settings.to_dict()},
+        headers=_NO_CACHE,
+    )
+
+
+async def api_screener_settings_get(request: Request) -> JSONResponse:
+    """Поля настроек `.env` одного скринера и их текущие значения."""
+    name = request.path_params.get("name", "").strip()
+    fields = fields_for(name)
+    if fields is None:
+        return JSONResponse(
+            {"ok": False, "error": "settings not editable"}, status_code=404
+        )
+    values = read_settings(name)
+    return JSONResponse(
+        {
+            "ok": True,
+            "screener": name,
+            "note": SCREENER_NOTES.get(name, ""),
+            "fields": [field.to_dict(values[field.key]) for field in fields],
+        },
+        headers=_NO_CACHE,
+    )
+
+
+async def api_screener_settings_post(request: Request) -> JSONResponse:
+    """Сохранить поля одного скринера в его `.env`."""
+    name = request.path_params.get("name", "").strip()
+    if fields_for(name) is None:
+        return JSONResponse(
+            {"ok": False, "error": "settings not editable"}, status_code=404
+        )
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse(
+            {"ok": False, "error": "JSON object required"}, status_code=400
+        )
+    try:
+        saved = write_settings(name, body)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    return JSONResponse(
+        {"ok": True, "screener": name, "saved": saved},
         headers=_NO_CACHE,
     )
 
@@ -985,6 +1036,12 @@ def create_app() -> Starlette:
         Route("/api/impulse-mode", api_impulse_mode_post, methods=["POST"]),
         Route("/api/auto-scan", api_auto_scan_get),
         Route("/api/auto-scan", api_auto_scan_post, methods=["POST"]),
+        Route("/api/screener-settings/{name}", api_screener_settings_get),
+        Route(
+            "/api/screener-settings/{name}",
+            api_screener_settings_post,
+            methods=["POST"],
+        ),
         Route("/api/scan", api_scan_all, methods=["POST"]),
         Route("/api/scan/{name}", api_scan_one, methods=["POST"]),
         Route("/api/scan/{name}/stop", api_scan_stop, methods=["POST"]),
