@@ -21,7 +21,12 @@ from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from dashboard import tiger
-from dashboard.config import DashboardConfig
+from dashboard.auto_scan import (
+    INTERVALS as AUTO_INTERVALS,
+    AutoScanConfig,
+    AutoScanSettings,
+)
+from dashboard.config import ALL_SCREENERS, DashboardConfig
 from dashboard.health import build_robot_health
 from dashboard.hold_status import build_hold_status
 from dashboard.impulse_mode import ImpulseModeSettings
@@ -55,7 +60,13 @@ async def lifespan(app: Starlette) -> AsyncIterator[None]:
     specs = config.resolved_specs()
     store = SignalStore(specs)
     poc_signals = PocSignalStore()
-    scheduler = Scheduler(specs, store, config, poc_signals)
+    scheduler = Scheduler(
+        specs,
+        store,
+        config,
+        poc_signals,
+        auto_scan_loader=AutoScanConfig.load,
+    )
     trade_store = TradeStore()
     app.state.config = config
     app.state.store = store
@@ -88,13 +99,22 @@ async def api_signals_clear(request: Request) -> JSONResponse:
     """Очистить все сигналы на дашборде; статусы скринеров остаются."""
     store: SignalStore = request.app.state.store
     keep_pinned = False
+    screener = ""
     try:
         body = await request.json()
         if isinstance(body, dict):
             keep_pinned = bool(body.get("keep_pinned", False))
+            screener = str(body.get("screener", "")).strip()
     except Exception:
         pass
-    cleared = store.clear_signals(keep_pinned=keep_pinned)
+    if screener:
+        if screener not in ALL_SCREENERS:
+            return JSONResponse(
+                {"ok": False, "error": "unknown screener"}, status_code=404
+            )
+        cleared = store.clear_screener(screener, keep_pinned=keep_pinned)
+    else:
+        cleared = store.clear_signals(keep_pinned=keep_pinned)
     return JSONResponse({"ok": True, "cleared": cleared}, headers=_NO_CACHE)
 
 

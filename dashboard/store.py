@@ -178,6 +178,24 @@ class SignalStore:
         logger.info("Сигналы очищены: %s (keep_pinned=%s)", cleared, keep_pinned)
         return cleared
 
+    def clear_screener(self, name: str, keep_pinned: bool = True) -> int:
+        """Убрать сигналы одного скринера; вернуть, сколько удалено."""
+        items = self._signals.get(name)
+        if items is None:
+            return 0
+        if keep_pinned:
+            kept = [s for s in items if s.pinned]
+            cleared = len(items) - len(kept)
+            self._signals[name] = kept
+        else:
+            cleared = len(items)
+            self._signals[name] = []
+        if status := self._status.get(name):
+            status.count = len(self._signals[name])
+        self._persist()
+        logger.info("Сигналы %s очищены: %s (keep_pinned=%s)", name, cleared, keep_pinned)
+        return cleared
+
     def pin_signal(self, screener: str, symbol: str, pinned: bool) -> bool:
         """Закрепить/открепить сигнал по скринеру и символу."""
         for signal in self._signals.get(screener, []):

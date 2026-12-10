@@ -20,6 +20,7 @@ from typing import Any
 from core.logger import get_logger
 from dashboard import progress
 from dashboard.adapters import ADAPTERS
+from dashboard.auto_scan import LEGACY_AUTO_SCREENERS, AutoScanConfig
 from dashboard.config import DashboardConfig, ScreenerSpec
 from dashboard.impulse_mode import ImpulseModeSettings
 from dashboard.models import Signal
@@ -79,6 +80,7 @@ class Scheduler:
         mode_loader: Callable[[], ScanModeSettings] = ScanModeSettings.load,
         impulse_mode_loader: Callable[[], ImpulseModeSettings] = ImpulseModeSettings.load,
         clock: Callable[[], float] = time.monotonic,
+        auto_scan_loader: Callable[[], AutoScanConfig] | None = None,
     ) -> None:
         self._specs = specs
         self._store = store
@@ -86,6 +88,7 @@ class Scheduler:
         self._poll_sec = max(poll_sec, 0.0)
         self._mode_loader = mode_loader
         self._impulse_mode_loader = impulse_mode_loader
+        self._auto_scan_loader = auto_scan_loader
         self._clock = clock
         self._semaphore = asyncio.Semaphore(config.concurrency)
         self._events = {spec.name: asyncio.Event() for spec in specs}
@@ -93,8 +96,10 @@ class Scheduler:
         self._active: dict[str, asyncio.Task[None]] = {}
         self._auto_task: asyncio.Task[None] | None = None
         self._impulse_auto_task: asyncio.Task[None] | None = None
+        self._auto_scan_task: asyncio.Task[None] | None = None
         self._last_auto = 0.0
         self._last_impulse_auto = 0.0
+        self._last_auto_scans: dict[str, float] = {}
         self._stopping = False
 
     def start(self) -> None:
@@ -103,6 +108,8 @@ class Scheduler:
             self._tasks.append(asyncio.create_task(self._loop(spec)))
         self._auto_task = asyncio.create_task(self._auto_loop())
         self._impulse_auto_task = asyncio.create_task(self._impulse_auto_loop())
+        if self._auto_scan_loader is not None:
+            self._auto_scan_task = asyncio.create_task(self._auto_scan_loop())
 
     async def stop(self) -> None:
         """Остановить фоновые задачи."""
@@ -114,6 +121,8 @@ class Scheduler:
             tasks.append(self._auto_task)
         if self._impulse_auto_task is not None:
             tasks.append(self._impulse_auto_task)
+        if self._auto_scan_task is not None:
+            tasks.append(self._auto_scan_task)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -158,6 +167,27 @@ class Scheduler:
                         "Автоскан «Импульс»: интервал %d с", settings.interval_sec
                     )
                     await self.trigger("impulse")
+            await asyncio.sleep(self._poll_sec)
+
+    async def _auto_scan_loop(self) -> None:
+        """Единый автоскан вкладок: каждая со своим таймером из JSON."""
+        if self._auto_scan_loader is None:
+            return
+        while not self._stopping:
+            config = self._auto_scan_loader()
+            now = self._clock()
+            for name, settings in config.items().items():
+                if settings.mode != "auto":
+                    continue
+                if name in LEGACY_AUTO_SCREENERS or name not in self._events:
+                    continue
+                last = self._last_auto_scans.get(name, 0.0)
+                if now - last >= settings.interval_sec:
+                    self._last_auto_scans[name] = now
+                    logger.info(
+                        "Автоскан %s: интервал %d с", name, settings.interval_sec
+                    )
+                    await self.trigger(name)
             await asyncio.sleep(self._poll_sec)
 
     def cancel(self, name: str) -> bool:
