@@ -23,6 +23,8 @@ from starlette.routing import Route
 from dashboard import tiger
 from dashboard.auto_scan import (
     INTERVALS as AUTO_INTERVALS,
+)
+from dashboard.auto_scan import (
     AutoScanConfig,
     AutoScanSettings,
 )
@@ -394,6 +396,61 @@ async def api_impulse_mode_post(request: Request) -> JSONResponse:
     settings.save()
     logger.info("Импульс автоскан: %s, интервал %d с", settings.mode, settings.interval_sec)
     return JSONResponse({"ok": True, **settings.to_dict()}, headers=_NO_CACHE)
+
+
+async def api_auto_scan_get(request: Request) -> JSONResponse:
+    """Настройки автоскана всех скринеров и доступные интервалы."""
+    config = AutoScanConfig.load()
+    return JSONResponse(
+        {
+            "ok": True,
+            "intervals": list(AUTO_INTERVALS),
+            "screeners": config.to_dict(),
+        },
+        headers=_NO_CACHE,
+    )
+
+
+async def api_auto_scan_post(request: Request) -> JSONResponse:
+    """Сохранить автоскан одного скринера: {screener, mode|enabled, interval_sec}."""
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse(
+            {"ok": False, "error": "JSON object required"}, status_code=400
+        )
+    screener = str(body.get("screener", "")).strip()
+    if screener not in ALL_SCREENERS:
+        return JSONResponse(
+            {"ok": False, "error": "unknown screener"}, status_code=404
+        )
+    if "mode" not in body and "enabled" in body:
+        body = {**body, "mode": "auto" if body["enabled"] else "manual"}
+    settings = AutoScanSettings.from_dict(body)
+    config = AutoScanConfig.load()
+    config.set(screener, settings)
+    config.save()
+    # Держим прежние файлы синхронными: их читают отдельные фоновые петли.
+    if screener == AUTO_SCREENER:
+        ScanModeSettings(
+            mode=settings.mode, interval_sec=settings.interval_sec
+        ).save()
+    elif screener == "impulse":
+        ImpulseModeSettings(
+            mode=settings.mode, interval_sec=settings.interval_sec
+        ).save()
+    logger.info(
+        "Автоскан %s: %s, интервал %d с",
+        screener,
+        settings.mode,
+        settings.interval_sec,
+    )
+    return JSONResponse(
+        {"ok": True, "screener": screener, **settings.to_dict()},
+        headers=_NO_CACHE,
+    )
 
 
 async def api_scan_all(request: Request) -> JSONResponse:
@@ -926,6 +983,8 @@ def create_app() -> Starlette:
         Route("/api/scan-mode", api_scan_mode_post, methods=["POST"]),
         Route("/api/impulse-mode", api_impulse_mode_get),
         Route("/api/impulse-mode", api_impulse_mode_post, methods=["POST"]),
+        Route("/api/auto-scan", api_auto_scan_get),
+        Route("/api/auto-scan", api_auto_scan_post, methods=["POST"]),
         Route("/api/scan", api_scan_all, methods=["POST"]),
         Route("/api/scan/{name}", api_scan_one, methods=["POST"]),
         Route("/api/scan/{name}/stop", api_scan_stop, methods=["POST"]),

@@ -245,6 +245,23 @@
     .sp-field input:focus, .sp-field select:focus { border-color: var(--accent); }
     .sp-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
     .sp-actions button { padding: 7px 14px; font-size: 12px; }
+    /* Единая панель управления скринером: кнопки, автоскан, статус. */
+    .scr-bar {
+      display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+      margin: 14px 0 10px;
+    }
+    .scr-bar button { padding: 7px 14px; font-size: 12px; }
+    .scr-auto { display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+      padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; }
+    .scr-auto label { display: flex; align-items: center; gap: 6px;
+      color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; }
+    .scr-auto input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+    .scr-auto select { background: var(--panel-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 7px; padding: 5px 8px; font-size: 12px; }
+    .scr-auto button { padding: 5px 10px; font-size: 12px; }
+    .scr-meta { font-size: 12px; }
+    .scr-progress { margin: 0 0 8px; }
+    .scr-progress:empty { display: none; }
     .chg-up { color: var(--green); } .chg-dn { color: var(--red); }
     .chg-flat { color: var(--muted); }
     .poc-pin, .trend-pin {
@@ -257,11 +274,13 @@
       border-radius: 6px; padding: 2px 6px; font-size: 11px; cursor: pointer;
     }
     .poc-del:hover, .trend-del:hover { background: var(--red); color: #fff; }
-    .poc-add, .trend-add, .sig-add {
+    .poc-add, .trend-add, .sig-add, .sig-pin {
       background: transparent; border: 1px solid var(--border); color: var(--green);
       border-radius: 6px; padding: 2px 6px; font-size: 11px; cursor: pointer;
     }
     .poc-add:hover, .trend-add:hover, .sig-add:hover { background: var(--green); color: #08121e; }
+    .sig-pin { color: var(--yellow); }
+    .sig-pin:hover { background: var(--yellow); color: #08121e; }
     .atr-val { font-weight: 700; }
     .atr-val.high { color: var(--yellow); } .atr-val.mid { color: var(--blue); }
     .atr-val.low { color: var(--muted); }
@@ -273,10 +292,11 @@
      @media (max-width: 900px) {
        .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
      }
-     .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin: 20px 0 0; }
+     .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin: 20px 0 0;
+        overflow-x: auto; scrollbar-width: thin; }
      .tab-btn { background: transparent; border: none; border-bottom: 2px solid transparent;
        color: var(--muted); padding: 12px 16px; font-size: 13px; font-weight: 600;
-       cursor: pointer; transition: .2s; }
+       cursor: pointer; transition: .2s; white-space: nowrap; }
      .tab-btn:hover { color: var(--text); }
      .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
      .tab-content { display: none; }
@@ -424,585 +444,742 @@
       </select>
       <button id="refresh">Обновить</button>
       <button class="primary" id="scanAll">Сканировать всё</button>
-      <button class="panel-toggle" id="toggleImpulsePanel">
-        <span>Импульс</span><span class="arrow">▸</span>
-      </button>
-      <button class="panel-toggle" id="toggleAllPanel">
-        <span>Все монеты</span><span class="arrow">▸</span>
-      </button>
     </div>
   </header>
 
-   <div class="tabs">
-      <button class="tab-btn active" id="tabScreeners">Скринеры</button>
-      <button class="tab-btn" id="tabPoc">POC-сигналы</button>
-      <button class="tab-btn" id="tabTrendSignals">Тренд сигналы</button>
-      <button class="tab-btn" id="tabLevels">Сигналы уровней</button>
-      <button class="tab-btn" id="tabRobots">Роботы</button>
-      <button class="tab-btn" id="tabHold">Почему ждёт</button>
-      <button class="tab-btn" id="tabStats">Статистика сделок</button>
-      <button class="tab-btn" id="tabPositions">Позиции</button>
-      <button class="tab-btn" id="tabImpulse">Импульс</button>
-    </div>
-
-  <div class="tab-content active" id="contentScreeners">
-  <div class="screeners-layout">
-    <aside class="screeners-side">
-      <h2>Статус скринеров</h2>
-  <div class="settings-panel" id="impulsePanel">
-     <h3><span class="dot"></span> Импульс — настройки</h3>
-     <div class="chk-field">
-       <input type="checkbox" id="impEnabled" checked />
-       <label for="impEnabled">Включить скринер «Импульс»</label>
-     </div>
-     <div class="chk-field">
-       <input type="checkbox" id="impNotify" checked />
-       <label for="impNotify">Всплывающее окно при импульсе</label>
-     </div>
-     <div class="sp-grid">
-       <div class="sp-field">
-         <label>Порог импульса % (1–15)</label>
-         <input type="number" id="impMinPct" value="4" min="1" max="15" step="0.1" />
-       </div>
-       <div class="sp-field">
-         <label>Окно анализа</label>
-         <select id="impWindow">
-           <option value="5">5 секунд</option>
-           <option value="60" selected>1 минута</option>
-         </select>
-       </div>
-       <div class="sp-field">
-         <label>Тип импульса</label>
-         <select id="impType">
-           <option value="price" selected>Цена за окно</option>
-           <option value="candle">Тело свечи</option>
-         </select>
-       </div>
-       <div class="sp-field">
-         <label>Таймфрейм (для свечей)</label>
-         <select id="impTimeframe">
-           <option value="1" selected>1 мин</option>
-           <option value="3">3 мин</option>
-           <option value="5">5 мин</option>
-           <option value="15">15 мин</option>
-           <option value="30">30 мин</option>
-           <option value="60">1 час</option>
-         </select>
-       </div>
-     </div>
-     <div class="sp-actions">
-       <button class="primary" id="impApply">Применить и сканировать</button>
-       <button id="impReset">Сбросить</button>
-     </div>
+   <div class="tabs" id="mainTabs">
+      <button class="tab-btn active" data-tab="all">Все монеты</button>
+      <button class="tab-btn" data-tab="impulse">Импульс</button>
+      <button class="tab-btn" data-tab="krugloe">Круглые числа</button>
+      <button class="tab-btn" data-tab="trend">Тренд EMA/ADX</button>
+      <button class="tab-btn" data-tab="flat">Флэт POC/VA</button>
+      <button class="tab-btn" data-tab="extremes">У хая/лоя</button>
+      <button class="tab-btn" data-tab="streak">Серии свечей</button>
+      <button class="tab-btn" data-tab="pump">Накопление</button>
+      <button class="tab-btn" data-tab="poc">POC-сигналы</button>
+      <button class="tab-btn" data-tab="robots">Роботы</button>
+      <button class="tab-btn" data-tab="hold">Почему ждёт</button>
+      <button class="tab-btn" data-tab="positions">Позиции</button>
+      <button class="tab-btn" data-tab="stats">Статистика</button>
    </div>
 
-  <div class="settings-panel" id="allPanel">
-    <h3><span class="dot"></span> Все монеты — настройки</h3>
-    <div class="chk-field">
-      <input type="checkbox" id="spEnabled" checked />
-      <label for="spEnabled">Включить скринер «Все монеты»</label>
+  <!-- ==================== ВСЕ МОНЕТЫ ==================== -->
+  <div class="tab-content active" id="contentAll" data-tab="all">
+    <h2>Все монеты</h2>
+    <div class="scr-bar">
+      <button class="primary" data-scan="all">Сканировать</button>
+      <button data-stop="all" hidden>Остановить</button>
+      <button data-refresh="all">Обновить</button>
+      <button data-clear="all">Очистить сигналы</button>
+      <button data-settings="all">⚙ Настройки</button>
+      <span class="scr-auto" data-auto="all"></span>
+      <span class="muted scr-meta" data-meta="all">—</span>
     </div>
-    <div class="sp-grid">
-      <div class="sp-field">
-        <label>Таймфрейм (ATR)</label>
-        <select id="spTimeframe">
-          <option value="1">1 мин</option>
-          <option value="3">3 мин</option>
-          <option value="5" selected>5 мин</option>
-          <option value="15">15 мин</option>
-          <option value="30">30 мин</option>
-          <option value="60">1 час</option>
-        </select>
-      </div>
-      <div class="sp-field">
-        <label>Мин. объём 24ч ($)</label>
-        <input type="number" id="spMinTurnover" value="10000000" min="0" step="1000000" />
-      </div>
-      <div class="sp-field">
-        <label>Макс. монет</label>
-        <input type="number" id="spMaxSymbols" value="100" min="1" max="500" step="10" />
-      </div>
-      <div class="sp-field">
-        <label for="spPriceFilter">Фильтр по цене монеты</label>
-        <input type="checkbox" id="spPriceFilter" checked />
-      </div>
-      <div class="sp-field">
-        <label>Макс. цена монеты ($)</label>
-        <input type="number" id="spMaxPrice" value="10000" min="0" step="100" />
-      </div>
-      <div class="sp-field">
-        <label>|Δ24ч| ≥ (%)</label>
-        <input type="number" id="spMinChange" value="0" min="0" step="0.5" />
-      </div>
-      <div class="sp-field">
-        <label>Тренд объёма</label>
-        <select id="spVolTrend">
-          <option value="all" selected>Все</option>
-          <option value="up">↑ Растёт</option>
-          <option value="down">↓ Падает</option>
-        </select>
-      </div>
-      <div class="sp-field">
-        <label>Сортировка</label>
-        <select id="spSort">
-          <option value="atr_desc" selected>ATR ↓ (волатильность)</option>
-          <option value="atr_asc">ATR ↑</option>
-          <option value="change_desc">Δ24ч ↓</option>
-          <option value="change_asc">Δ24ч ↑</option>
-          <option value="turnover_desc">Объём ↓</option>
-          <option value="vol_trend_desc">Объём ↑ (trend)</option>
-          <option value="vol_trend_asc">Объём ↓ (trend)</option>
-        </select>
-      </div>
-      <div class="sp-field">
-        <label>Интервал (сек)</label>
-        <select id="spInterval">
-          <option value="30">30</option>
-          <option value="60" selected>60</option>
-          <option value="120">120</option>
-          <option value="300">300</option>
-        </select>
-      </div>
-      <div class="sp-field">
-        <label>Исключить (через запятую)</label>
-        <input type="text" id="spExclude" value="BTCUSDT, ETHUSDT" />
-      </div>
+    <div class="scr-progress" data-progress="all"></div>
+    <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+      <button class="tab-btn active" data-pin-scr="all" data-pin-tab="all">Все сигналы</button>
+      <button class="tab-btn" data-pin-scr="all" data-pin-tab="pinned">Избранные</button>
     </div>
-    <div class="sp-actions">
-      <button class="primary" id="spApply">Применить и сканировать</button>
-      <button id="spReset">Сбросить</button>
+    <div class="stats">
+      <div class="stat"><div class="label">Сигналов сейчас</div>
+        <div class="value green" id="mSignals">—</div></div>
+      <div class="stat"><div class="label">Скринеров</div>
+        <div class="value" id="mScreeners">—</div></div>
+      <div class="stat"><div class="label">С ошибкой</div>
+        <div class="value red" id="mErrors">—</div></div>
+      <div class="stat"><div class="label">Последнее обновление</div>
+        <div class="value" style="font-size:16px" id="mUpdated">—</div></div>
     </div>
-  </div>
-      <div class="cards" id="cards"></div>
-    </aside>
-    <div class="screeners-main">
-  <div class="stats">
-    <div class="stat"><div class="label">Сигналов сейчас</div>
-      <div class="value green" id="mSignals">—</div></div>
-    <div class="stat"><div class="label">Скринеров</div>
-      <div class="value" id="mScreeners">—</div></div>
-    <div class="stat"><div class="label">С ошибкой</div>
-      <div class="value red" id="mErrors">—</div></div>
-    <div class="stat"><div class="label">Последнее обновление</div>
-      <div class="value" style="font-size:16px" id="mUpdated">—</div></div>
-  </div>
-
-  <div class="filters">
-    <div class="grow"><input id="search" placeholder="Поиск по монете (например, BRU)" /></div>
-    <select id="fScreener"><option value="">Все скринеры</option></select>
-    <select id="fSide">
-      <option value="">Любая сторона</option>
-      <option value="LONG">LONG</option>
-      <option value="SHORT">SHORT</option>
-      <option value="NEUTRAL">NEUTRAL</option>
-    </select>
-    <select id="fSort">
-      <option value="score_desc">Оценка ↓</option>
-      <option value="score_asc">Оценка ↑</option>
-      <option value="time_desc">Время ↓</option>
-      <option value="symbol">Монета</option>
-      <option value="screener">Скринер</option>
-      <option value="change_desc">Δ24ч ↓</option>
-      <option value="change_asc">Δ24ч ↑</option>
-      <option value="turnover_desc">Объём ↓</option>
-      <option value="atr_desc" selected>ATR ↓</option>
-      <option value="atr_asc">ATR ↑</option>
-      <option value="vol_trend_desc">Объём trend ↓</option>
-      <option value="vol_trend_asc">Объём trend ↑</option>
-    </select>
-    <button id="clearSignals" title="Удалить все сигналы со всех скринеров">Очистить сигналы</button>
-  </div>
-
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Монета</th><th>Скринер</th><th>Сторона</th><th>Цена</th>
-          <th>Δ24ч %</th>
-          <th>ATR %</th>
-          <th>Объём ↑/↓</th>
-          <th>Оборот 24ч</th>
-          <th>Детали</th><th>Найдено (МСК)</th><th>Робот</th>
-        </tr>
-      </thead>
-      <tbody id="tbody">
-        <tr><td colspan="11" class="empty">Загрузка…</td></tr>
-      </tbody>
-    </table>
-  </div>
-
-  </div>
-  </div>
-  </div>
-
-   <div class="tab-content" id="contentRobots">
-      <h2>Роботы</h2>
-      <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
-        <button class="tab-btn active" id="robotSubRobots">Управление роботами</button>
-        <button class="tab-btn" id="robotSubHealth">Здоровье роботов</button>
+    <div class="settings-panel" id="allPanel">
+      <h3><span class="dot"></span> Все монеты — настройки</h3>
+      <div class="chk-field">
+        <input type="checkbox" id="spEnabled" checked />
+        <label for="spEnabled">Включить скринер «Все монеты»</label>
       </div>
-      <div class="tab-sub-content active" id="robotSubContentRobots">
-        <div style="margin-bottom: 12px;">
-          <button class="primary" id="robotRefresh">Обновить статус</button>
-          <button id="robotStopAll" class="stop-all-btn">⏹ Остановить все</button>
+      <div class="sp-grid">
+        <div class="sp-field">
+          <label>Таймфрейм (ATR)</label>
+          <select id="spTimeframe">
+            <option value="1">1 мин</option>
+            <option value="3">3 мин</option>
+            <option value="5" selected>5 мин</option>
+            <option value="15">15 мин</option>
+            <option value="30">30 мин</option>
+            <option value="60">1 час</option>
+          </select>
         </div>
-        <div class="table-wrap">
-          <table class="robots-table">
-            <thead>
-              <tr>
-                <th>Робот</th>
-                <th>Статус</th>
-                <th>Монеты</th>
-                <th>PID</th>
-                <th>Действия</th>
-              </tr>
-            </thead>
-            <tbody id="robotsBody">
-              <tr><td colspan="5" class="empty">Загрузка…</td></tr>
-            </tbody>
-          </table>
+        <div class="sp-field">
+          <label>Мин. объём 24ч ($)</label>
+          <input type="number" id="spMinTurnover" value="10000000" min="0" step="1000000" />
         </div>
-        <div class="robot-sig-legend">
-          Подсветка монеты = процесс запущен, а не наличие ордеров.
-          Точка «сигнал»: зелёная — POC-сигнал в работе, жёлтая — ждёт или устарел,
-          серая — сигнала нет. Важно для robot_yrovni_D: сетку ставит только он.
+        <div class="sp-field">
+          <label>Макс. монет</label>
+          <input type="number" id="spMaxSymbols" value="100" min="1" max="500" step="10" />
+        </div>
+        <div class="sp-field">
+          <label for="spPriceFilter">Фильтр по цене монеты</label>
+          <input type="checkbox" id="spPriceFilter" checked />
+        </div>
+        <div class="sp-field">
+          <label>Макс. цена монеты ($)</label>
+          <input type="number" id="spMaxPrice" value="10000" min="0" step="100" />
+        </div>
+        <div class="sp-field">
+          <label>|Δ24ч| ≥ (%)</label>
+          <input type="number" id="spMinChange" value="0" min="0" step="0.5" />
+        </div>
+        <div class="sp-field">
+          <label>Тренд объёма</label>
+          <select id="spVolTrend">
+            <option value="all" selected>Все</option>
+            <option value="up">↑ Растёт</option>
+            <option value="down">↓ Падает</option>
+          </select>
+        </div>
+        <div class="sp-field">
+          <label>Сортировка</label>
+          <select id="spSort">
+            <option value="atr_desc" selected>ATR ↓ (волатильность)</option>
+            <option value="atr_asc">ATR ↑</option>
+            <option value="change_desc">Δ24ч ↓</option>
+            <option value="change_asc">Δ24ч ↑</option>
+            <option value="turnover_desc">Объём ↓</option>
+            <option value="vol_trend_desc">Объём ↑ (trend)</option>
+            <option value="vol_trend_asc">Объём ↓ (trend)</option>
+          </select>
+        </div>
+        <div class="sp-field">
+          <label>Интервал (сек)</label>
+          <select id="spInterval">
+            <option value="30">30</option>
+            <option value="60" selected>60</option>
+            <option value="120">120</option>
+            <option value="300">300</option>
+          </select>
+        </div>
+        <div class="sp-field">
+          <label>Исключить (через запятую)</label>
+          <input type="text" id="spExclude" value="BTCUSDT, ETHUSDT" />
         </div>
       </div>
-      <div class="tab-sub-content" id="robotSubContentHealth">
-        <div style="margin-bottom: 12px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
-          <span>Процессы: <b id="healthProc">—</b></span>
-          <span>Ошибки 1ч: <b id="healthErrors">—</b></span>
-          <span>Лимит Bybit 1ч: <b id="healthRate">—</b></span>
-          <span>Сеть 1ч: <b id="healthNet">—</b></span>
-          <span>Предупреждения 1ч: <b id="healthWarns">—</b></span>
-          <span>stderr: <b id="healthStderr">—</b></span>
-          <span class="muted" id="healthUpdated">—</span>
-          <button class="primary" id="healthRefresh">Обновить</button>
-        </div>
-        <div class="table-wrap" style="max-height: 62vh;">
-          <table>
-            <thead>
-              <tr>
-                <th>Статус</th><th>Робот</th><th>Монета</th><th>PID</th>
-                <th>Последняя строка лога</th><th>Ошибки 1ч</th>
-                <th>Лимит 1ч</th><th>Сеть 1ч</th><th>Последняя ошибка</th><th>stderr</th>
-                <th>State</th>
-              </tr>
-            </thead>
-            <tbody id="healthBody">
-              <tr><td colspan="11" class="empty">Загрузка…</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="muted" style="margin-top: 6px; font-size: 12px;">
-          Счётчики берутся по хвосту лога за последний час (время — МСК).
-          «Лимит» — ответы Bybit 10006, pybit ретраит сам: частые означают, что
-          на один ключ подвешено слишком много монет. «Сеть» — таймауты и
-          реконнекты WS/REST (шум, не ошибка логики). stderr в норме 0 байт —
-          там лежит traceback упавшего процесса.
-        </div>
+      <div class="sp-actions">
+        <button class="primary" id="spApply">Применить и сканировать</button>
+        <button id="spReset">Сбросить</button>
       </div>
     </div>
+    <div class="filters">
+      <div class="grow"><input class="scr-search" data-scr="all" placeholder="Поиск по монете (например, BRU)" /></div>
+      <select class="scr-side" data-scr="all">
+        <option value="">Любая сторона</option>
+        <option value="LONG">LONG</option>
+        <option value="SHORT">SHORT</option>
+        <option value="NEUTRAL">NEUTRAL</option>
+      </select>
+      <select class="scr-sort" data-scr="all">
+        <option value="score_desc">Оценка ↓</option>
+        <option value="score_asc">Оценка ↑</option>
+        <option value="time_desc">Время ↓</option>
+        <option value="symbol">Монета</option>
+        <option value="screener">Скринер</option>
+        <option value="change_desc">Δ24ч ↓</option>
+        <option value="change_asc">Δ24ч ↑</option>
+        <option value="turnover_desc">Объём ↓</option>
+        <option value="atr_desc" selected>ATR ↓</option>
+        <option value="atr_asc">ATR ↑</option>
+        <option value="vol_trend_desc">Объём trend ↓</option>
+        <option value="vol_trend_asc">Объём trend ↑</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Скринер</th><th>Сторона</th><th>Цена</th>
+            <th>Δ24ч %</th><th>ATR %</th><th>Объём ↑/↓</th><th>Оборот 24ч</th>
+            <th>Детали</th><th>Найдено (МСК)</th><th>Действия</th>
+          </tr>
+        </thead>
+        <tbody id="tbody_all">
+          <tr><td colspan="11" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
 
-    <div class="tab-content" id="contentHold">
-      <h2>Почему робот не входит</h2>
-      <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
-        <button class="tab-btn active" id="holdSubTrend" data-hold-robot="robot_trend">Тренд-робот</button>
-        <button class="tab-btn" id="holdSubYrovni" data-hold-robot="robot_yrovni_D">Робот уровней</button>
+  <!-- ==================== ИМПУЛЬС ==================== -->
+  <div class="tab-content" id="contentImpulse" data-tab="impulse">
+    <h2>Импульс</h2>
+    <div class="scr-bar">
+      <button class="primary" data-scan="impulse">Сканировать</button>
+      <button data-stop="impulse" hidden>Остановить</button>
+      <button data-refresh="impulse">Обновить</button>
+      <button data-clear="impulse">Очистить сигналы</button>
+      <button data-settings="impulse">⚙ Настройки</button>
+      <span class="scr-auto" data-auto="impulse"></span>
+      <span class="muted scr-meta" data-meta="impulse">—</span>
+    </div>
+    <div class="scr-progress" data-progress="impulse"></div>
+    <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+      <button class="tab-btn active" data-pin-scr="impulse" data-pin-tab="all">Все сигналы</button>
+      <button class="tab-btn" data-pin-scr="impulse" data-pin-tab="pinned">Избранные</button>
+    </div>
+    <div class="settings-panel" id="impulseSettingsPanel">
+      <h3><span class="dot"></span> Параметры «Импульс»</h3>
+      <div class="chk-field">
+        <input type="checkbox" id="impTabEnabled" checked />
+        <label for="impTabEnabled">Включить скринер «Импульс»</label>
       </div>
-      <div style="margin-bottom: 12px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 13px;">
-        <span class="muted" id="holdUpdated">—</span>
-        <button class="primary" id="holdRefresh">Обновить</button>
+      <div class="chk-field">
+        <input type="checkbox" id="impTabNotify" checked />
+        <label for="impTabNotify">Всплывающее окно при импульсе</label>
+      </div>
+      <div class="sp-grid">
+        <div class="sp-field">
+          <label>Порог импульса % (0.1–50)</label>
+          <input type="number" id="impTabMinPct" value="4" min="0.1" max="50" step="0.1" />
+        </div>
+        <div class="sp-field">
+          <label>Окно анализа</label>
+          <select id="impTabWindow">
+            <option value="5">5 секунд</option>
+            <option value="60" selected>1 минута</option>
+          </select>
+        </div>
+        <div class="sp-field">
+          <label>Тип импульса</label>
+          <select id="impTabType">
+            <option value="price" selected>Цена за окно</option>
+            <option value="candle">Тело свечи</option>
+          </select>
+        </div>
+        <div class="sp-field">
+          <label>Таймфрейм (для свечей)</label>
+          <select id="impTabTimeframe">
+            <option value="1" selected>1 мин</option>
+            <option value="3">3 мин</option>
+            <option value="5">5 мин</option>
+            <option value="15">15 мин</option>
+            <option value="30">30 мин</option>
+            <option value="60">1 час</option>
+          </select>
+        </div>
+      </div>
+      <div class="sp-actions">
+        <button class="primary" id="impTabApply">Применить настройки</button>
+        <button id="impTabReset">Сбросить</button>
+      </div>
+    </div>
+    <div class="filters">
+      <div class="grow"><input class="scr-search" data-scr="impulse" placeholder="Поиск по монете" /></div>
+      <select class="scr-side" data-scr="impulse">
+        <option value="">Любая сторона</option>
+        <option value="LONG">LONG</option>
+        <option value="SHORT">SHORT</option>
+        <option value="NEUTRAL">NEUTRAL</option>
+      </select>
+      <select class="scr-sort" data-scr="impulse">
+        <option value="score_desc" selected>Оценка ↓</option>
+        <option value="score_asc">Оценка ↑</option>
+        <option value="time_desc">Время ↓</option>
+        <option value="symbol">Монета</option>
+        <option value="change_desc">Δ24ч ↓</option>
+        <option value="change_asc">Δ24ч ↑</option>
+        <option value="turnover_desc">Объём ↓</option>
+        <option value="atr_desc">ATR ↓</option>
+        <option value="atr_asc">ATR ↑</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Скринер</th><th>Сторона</th><th>Цена</th>
+            <th>Δ24ч %</th><th>ATR %</th><th>Объём ↑/↓</th><th>Оборот 24ч</th>
+            <th>Детали</th><th>Найдено (МСК)</th><th>Действия</th>
+          </tr>
+        </thead>
+        <tbody id="tbody_impulse">
+          <tr><td colspan="11" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Скринер ищет монеты с резким движением цены за выбранное окно.
+      Клик по строке открывает карточку импульса.
+    </div>
+  </div>
+
+  <!-- ==================== КРУГЛЫЕ ЧИСЛА ==================== -->
+  <div class="tab-content" id="contentKrugloe" data-tab="krugloe">
+    <h2>Круглые числа</h2>
+    <div class="scr-bar">
+      <button class="primary" data-scan="krugloe">Сканировать</button>
+      <button data-stop="krugloe" hidden>Остановить</button>
+      <button data-refresh="krugloe">Обновить</button>
+      <button data-clear="krugloe">Очистить сигналы</button>
+      <span class="scr-auto" data-auto="krugloe"></span>
+      <span class="muted scr-meta" data-meta="krugloe">—</span>
+    </div>
+    <div class="scr-progress" data-progress="krugloe"></div>
+    <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+      <button class="tab-btn active" data-pin-scr="krugloe" data-pin-tab="all">Все сигналы</button>
+      <button class="tab-btn" data-pin-scr="krugloe" data-pin-tab="pinned">Избранные</button>
+    </div>
+    <div class="filters">
+      <div class="grow"><input class="scr-search" data-scr="krugloe" placeholder="Поиск по монете" /></div>
+      <select class="scr-side" data-scr="krugloe">
+        <option value="">Любая сторона</option>
+        <option value="LONG">LONG</option>
+        <option value="SHORT">SHORT</option>
+        <option value="NEUTRAL">NEUTRAL</option>
+      </select>
+      <select class="scr-sort" data-scr="krugloe">
+        <option value="score_desc" selected>Оценка ↓</option>
+        <option value="score_asc">Оценка ↑</option>
+        <option value="time_desc">Время ↓</option>
+        <option value="symbol">Монета</option>
+        <option value="change_desc">Δ24ч ↓</option>
+        <option value="change_asc">Δ24ч ↑</option>
+        <option value="turnover_desc">Объём ↓</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Скринер</th><th>Сторона</th><th>Цена</th>
+            <th>Δ24ч %</th><th>ATR %</th><th>Объём ↑/↓</th><th>Оборот 24ч</th>
+            <th>Детали</th><th>Найдено (МСК)</th><th>Действия</th>
+          </tr>
+        </thead>
+        <tbody id="tbody_krugloe">
+          <tr><td colspan="11" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ==================== ТРЕНД EMA/ADX ==================== -->
+  <div class="tab-content" id="contentTrend" data-tab="trend">
+    <h2>Тренд EMA/ADX</h2>
+    <div class="scr-bar">
+      <button class="primary" data-scan="trend">Сканировать</button>
+      <button data-stop="trend" hidden>Остановить</button>
+      <button data-refresh="trend">Обновить</button>
+      <button data-clear="trend">Очистить сигналы</button>
+      <span class="scr-auto" data-auto="trend"></span>
+      <span class="muted scr-meta" data-meta="trend">—</span>
+    </div>
+    <div class="scr-progress" data-progress="trend"></div>
+    <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+      <button class="tab-btn active" id="trendSubAll">Все сигналы</button>
+      <button class="tab-btn" id="trendSubPinned">Избранные</button>
+    </div>
+    <div class="table-wrap" style="max-height: 62vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Направление</th><th>Цена</th><th>Скринер</th>
+            <th>Оценка</th><th>Закреплён</th><th>Найдено (МСК)</th><th>Детали</th><th>Действие</th>
+          </tr>
+        </thead>
+        <tbody id="trendBody">
+          <tr><td colspan="9" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Тренд-сигналы приходят от скринера «Тренд EMA/ADX» (EMA 23/50/200, ADX ≥ 26).
+      Детали сигнала — в колонке «Детали». «Обновить» перечитывает последний скан,
+      «Сканировать» запускает новый. Закреплённые сигналы не удаляются при очистке.
+    </div>
+  </div>
+
+  <!-- ==================== ФЛЭТ POC/VA ==================== -->
+  <div class="tab-content" id="contentFlat" data-tab="flat">
+    <h2>Флэт POC/VA</h2>
+    <div class="scr-bar">
+      <button class="primary" data-scan="flat">Сканировать</button>
+      <button data-stop="flat" hidden>Остановить</button>
+      <button data-refresh="flat">Обновить</button>
+      <button data-clear="flat">Очистить сигналы</button>
+      <span class="scr-auto" data-auto="flat"></span>
+      <span class="muted scr-meta" data-meta="flat">—</span>
+    </div>
+    <div class="scr-progress" data-progress="flat"></div>
+    <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+      <button class="tab-btn active" data-pin-scr="flat" data-pin-tab="all">Все сигналы</button>
+      <button class="tab-btn" data-pin-scr="flat" data-pin-tab="pinned">Избранные</button>
+    </div>
+    <div class="filters">
+      <div class="grow"><input class="scr-search" data-scr="flat" placeholder="Поиск по монете" /></div>
+      <select class="scr-side" data-scr="flat">
+        <option value="">Любая сторона</option>
+        <option value="LONG">LONG</option>
+        <option value="SHORT">SHORT</option>
+        <option value="NEUTRAL">NEUTRAL</option>
+      </select>
+      <select class="scr-sort" data-scr="flat">
+        <option value="score_desc" selected>Оценка ↓</option>
+        <option value="score_asc">Оценка ↑</option>
+        <option value="time_desc">Время ↓</option>
+        <option value="symbol">Монета</option>
+        <option value="change_desc">Δ24ч ↓</option>
+        <option value="change_asc">Δ24ч ↑</option>
+        <option value="turnover_desc">Объём ↓</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Скринер</th><th>Сторона</th><th>Цена</th>
+            <th>Δ24ч %</th><th>ATR %</th><th>Объём ↑/↓</th><th>Оборот 24ч</th>
+            <th>Детали</th><th>Найдено (МСК)</th><th>Действия</th>
+          </tr>
+        </thead>
+        <tbody id="tbody_flat">
+          <tr><td colspan="11" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ==================== У ХАЯ/ЛОЯ ==================== -->
+  <div class="tab-content" id="contentExtremes" data-tab="extremes">
+    <h2>У хая/лоя</h2>
+    <div class="scr-bar">
+      <button class="primary" data-scan="extremes">Сканировать</button>
+      <button data-stop="extremes" hidden>Остановить</button>
+      <button data-refresh="extremes">Обновить</button>
+      <button data-clear="extremes">Очистить сигналы</button>
+      <span class="scr-auto" data-auto="extremes"></span>
+      <span class="muted scr-meta" data-meta="extremes">—</span>
+    </div>
+    <div class="scr-progress" data-progress="extremes"></div>
+    <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+      <button class="tab-btn active" data-pin-scr="extremes" data-pin-tab="all">Все сигналы</button>
+      <button class="tab-btn" data-pin-scr="extremes" data-pin-tab="pinned">Избранные</button>
+    </div>
+    <div class="table-wrap" style="max-height: 62vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Направление</th><th>Цена</th><th>Сигнал</th>
+            <th>Оценка</th><th>Закреплён</th><th>Найдено (МСК)</th><th>Детали</th><th>Действие</th>
+          </tr>
+        </thead>
+        <tbody id="extremesBody">
+          <tr><td colspan="9" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Цена подошла на 20 % к историческому максимуму (SHORT) или минимуму (LONG).
+      История тяжёлая — достаточно обновлять раз в час. Закреплённые сигналы
+      не удаляются при очистке.
+    </div>
+  </div>
+
+  <!-- ==================== СЕРИИ СВЕЧЕЙ ==================== -->
+  <div class="tab-content" id="contentStreak" data-tab="streak">
+    <h2>Серии свечей</h2>
+    <div class="scr-bar">
+      <button class="primary" data-scan="streak">Сканировать</button>
+      <button data-stop="streak" hidden>Остановить</button>
+      <button data-refresh="streak">Обновить</button>
+      <button data-clear="streak">Очистить сигналы</button>
+      <span class="scr-auto" data-auto="streak"></span>
+      <span class="muted scr-meta" data-meta="streak">—</span>
+    </div>
+    <div class="scr-progress" data-progress="streak"></div>
+    <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+      <button class="tab-btn active" data-pin-scr="streak" data-pin-tab="all">Все сигналы</button>
+      <button class="tab-btn" data-pin-scr="streak" data-pin-tab="pinned">Избранные</button>
+    </div>
+    <div class="table-wrap" style="max-height: 62vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Направление</th><th>Цена</th><th>Сигнал</th>
+            <th>Оценка</th><th>Закреплён</th><th>Найдено (МСК)</th><th>Детали</th><th>Действие</th>
+          </tr>
+        </thead>
+        <tbody id="streakBody">
+          <tr><td colspan="9" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      «Серии 1м/5м» — 4 и более подряд закрытых свечей одного направления,
+      включая паттерн «почти серия» (6 из 7). Достаточно обновлять каждые пару минут.
+    </div>
+  </div>
+
+  <!-- ==================== НАКОПЛЕНИЕ ==================== -->
+  <div class="tab-content" id="contentPump" data-tab="pump">
+    <h2>Накопление</h2>
+    <div class="scr-bar">
+      <button class="primary" data-scan="pump">Сканировать</button>
+      <button data-stop="pump" hidden>Остановить</button>
+      <button data-refresh="pump">Обновить</button>
+      <button data-clear="pump">Очистить сигналы</button>
+      <span class="scr-auto" data-auto="pump"></span>
+      <span class="muted scr-meta" data-meta="pump">—</span>
+    </div>
+    <div class="scr-progress" data-progress="pump"></div>
+    <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+      <button class="tab-btn active" data-pin-scr="pump" data-pin-tab="all">Все сигналы</button>
+      <button class="tab-btn" data-pin-scr="pump" data-pin-tab="pinned">Избранные</button>
+    </div>
+    <div class="filters">
+      <div class="grow"><input class="scr-search" data-scr="pump" placeholder="Поиск по монете" /></div>
+      <select class="scr-side" data-scr="pump">
+        <option value="">Любая сторона</option>
+        <option value="LONG">LONG</option>
+        <option value="SHORT">SHORT</option>
+        <option value="NEUTRAL">NEUTRAL</option>
+      </select>
+      <select class="scr-sort" data-scr="pump">
+        <option value="score_desc" selected>Оценка ↓</option>
+        <option value="score_asc">Оценка ↑</option>
+        <option value="time_desc">Время ↓</option>
+        <option value="symbol">Монета</option>
+        <option value="change_desc">Δ24ч ↓</option>
+        <option value="change_asc">Δ24ч ↑</option>
+        <option value="turnover_desc">Объём ↓</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Скринер</th><th>Сторона</th><th>Цена</th>
+            <th>Δ24ч %</th><th>ATR %</th><th>Объём ↑/↓</th><th>Оборот 24ч</th>
+            <th>Детали</th><th>Найдено (МСК)</th><th>Действия</th>
+          </tr>
+        </thead>
+        <tbody id="tbody_pump">
+          <tr><td colspan="11" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ==================== POC-СИГНАЛЫ ==================== -->
+  <div class="tab-content" id="contentPoc" data-tab="poc">
+    <h2>POC-сигналы</h2>
+    <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+      <button class="tab-btn active" id="pocSubAll">Все сигналы</button>
+      <button class="tab-btn" id="pocSubPinned">Избранные</button>
+    </div>
+    <div class="scr-bar">
+      <button class="primary" data-scan="yrovni">Сканировать</button>
+      <button data-stop="yrovni" hidden>Остановить</button>
+      <button data-refresh="poc">Обновить</button>
+      <button data-clear="poc">Очистить сигналы</button>
+      <span class="scr-auto" data-auto="yrovni"></span>
+      <div class="chk-field" style="margin: 0;">
+        <input type="checkbox" id="autoTrade" />
+        <label for="autoTrade">AUTO_TRADE</label>
+      </div>
+      <span class="muted scr-meta" data-meta="yrovni">—</span>
+    </div>
+    <div class="scr-progress" data-progress="yrovni"></div>
+    <div style="margin-bottom: 10px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
+      <span class="muted">Ожидают подтверждения: <b id="pocPending">0</b></span>
+      <span class="muted">В работе: <b id="pocActive">0</b></span>
+      <span class="muted" id="pocStaleNote"></span>
+      <span class="muted" id="pocUpdated">—</span>
+    </div>
+    <div class="table-wrap" style="max-height: 62vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Состояние</th><th>Монета</th><th>Направление</th>
+            <th>Вход (уровень)</th><th>Цена</th><th>До уровня</th>
+            <th>Окна</th><th>Сигнал (МСК)</th><th>Закреплён</th><th>Действие</th>
+          </tr>
+        </thead>
+        <tbody id="pocBody">
+          <tr><td colspan="10" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Сигнал приходит, когда цена входит в 15 % зону от ближайшего кластера
+      POC-уровней (уровни ближе 5 % объединены, вход — среднее цен).
+      TP и SL считает робот. При AUTO_TRADE=false сигнал ждёт подтверждения.
+      «В работе» — сигнал принят в автоторг. Закреплённые сигналы не удаляются
+      при очистке списка.
+    </div>
+  </div>
+
+  <!-- ==================== РОБОТЫ ==================== -->
+  <div class="tab-content" id="contentRobots" data-tab="robots">
+    <h2>Роботы</h2>
+    <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+      <button class="tab-btn active" id="robotSubRobots">Управление роботами</button>
+      <button class="tab-btn" id="robotSubHealth">Здоровье роботов</button>
+    </div>
+    <div class="tab-sub-content active" id="robotSubContentRobots">
+      <div style="margin-bottom: 12px;">
+        <button class="primary" id="robotRefresh">Обновить статус</button>
+        <button id="robotStopAll" class="stop-all-btn">⏹ Остановить все</button>
+      </div>
+      <div class="table-wrap">
+        <table class="robots-table">
+          <thead>
+            <tr>
+              <th>Робот</th>
+              <th>Статус</th>
+              <th>Монеты</th>
+              <th>PID</th>
+              <th>Действия</th>
+            </tr>
+          </thead>
+          <tbody id="robotsBody">
+            <tr><td colspan="5" class="empty">Загрузка…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="robot-sig-legend">
+        Подсветка монеты = процесс запущен, а не наличие ордеров.
+        Точка «сигнал»: зелёная — POC-сигнал в работе, жёлтая — ждёт или устарел,
+        серая — сигнала нет. Важно для robot_yrovni_D: сетку ставит только он.
+      </div>
+    </div>
+    <div class="tab-sub-content" id="robotSubContentHealth">
+      <div style="margin-bottom: 12px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
+        <span>Процессы: <b id="healthProc">—</b></span>
+        <span>Ошибки 1ч: <b id="healthErrors">—</b></span>
+        <span>Лимит Bybit 1ч: <b id="healthRate">—</b></span>
+        <span>Сеть 1ч: <b id="healthNet">—</b></span>
+        <span>Предупреждения 1ч: <b id="healthWarns">—</b></span>
+        <span>stderr: <b id="healthStderr">—</b></span>
+        <span class="muted" id="healthUpdated">—</span>
+        <button class="primary" id="healthRefresh">Обновить</button>
       </div>
       <div class="table-wrap" style="max-height: 62vh;">
         <table>
           <thead>
             <tr>
-              <th>Монета</th><th>Процесс</th><th>Фаза</th>
-              <th>Почему ждёт</th><th>Детали</th><th>Обновлено (МСК)</th>
+              <th>Статус</th><th>Робот</th><th>Монета</th><th>PID</th>
+              <th>Последняя строка лога</th><th>Ошибки 1ч</th>
+              <th>Лимит 1ч</th><th>Сеть 1ч</th><th>Последняя ошибка</th><th>stderr</th>
+              <th>State</th>
             </tr>
           </thead>
-          <tbody id="holdBody">
-            <tr><td colspan="6" class="empty">Загрузка…</td></tr>
+          <tbody id="healthBody">
+            <tr><td colspan="11" class="empty">Загрузка…</td></tr>
           </tbody>
         </table>
       </div>
       <div class="muted" style="margin-top: 6px; font-size: 12px;">
-        «Почему ждёт» — причина, по которой робот пока не выставил ордер:
-        какой фильтр не пропустил вход. Для тренд-робота это условие из его
-        state-файла, для робота уровней — последний отказ из JSONL-журнала
-        (или состояние сетки/сигнала). Процесс должен быть запущен, иначе
-        причины нет. Время — МСК.
+        Счётчики берутся по хвосту лога за последний час (время — МСК).
+        «Лимит» — ответы Bybit 10006, pybit ретраит сам: частые означают, что
+        на один ключ подвешено слишком много монет. «Сеть» — таймауты и
+        реконнекты WS/REST (шум, не ошибка логики). stderr в норме 0 байт.
       </div>
     </div>
+  </div>
 
-    <div class="tab-content" id="contentStats">
-      <h2>Статистика сделок роботов</h2>
-      <div style="margin-bottom: 12px; display: flex; gap: 12px; flex-wrap: wrap; align-items: end;">
-        <div class="sp-field" style="min-width: 160px;">
-          <label>Робот</label>
-          <select id="statRobot">
-            <option value="all">Все роботы</option>
-          </select>
-        </div>
-        <div class="sp-field" style="min-width: 140px;">
-          <label>Период</label>
-          <select id="statDays">
-            <option value="7">7 дней</option>
-            <option value="30" selected>30 дней</option>
-            <option value="90">90 дней</option>
-          </select>
-        </div>
-        <button class="primary" id="statRefresh">Обновить статистику</button>
-        <button id="statClear" style="background: transparent; color: var(--muted);">Очистить историю</button>
-      </div>
-      <div class="stats" id="statMetrics" style="margin-bottom: 16px;"></div>
-      <div class="table-wrap" style="max-height: 50vh;">
-        <table>
-          <thead>
-            <tr>
-              <th>Робот</th><th>Монета</th><th>Сторона</th><th>Цена входа</th>
-              <th>Цена выхода</th><th>PnL</th><th>PnL %</th><th>Причина</th><th>Закрыто (МСК)</th>
-            </tr>
-          </thead>
-          <tbody id="statBody">
-            <tr><td colspan="9" class="empty">Нет данных о сделках.</td></tr>
-          </tbody>
-        </table>
-      </div>
+  <!-- ==================== ПОЧЕМУ ЖДЁТ ==================== -->
+  <div class="tab-content" id="contentHold" data-tab="hold">
+    <h2>Почему робот не входит</h2>
+    <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
+      <button class="tab-btn active" id="holdSubTrend" data-hold-robot="robot_trend">Тренд-робот</button>
+      <button class="tab-btn" id="holdSubYrovni" data-hold-robot="robot_yrovni_D">Робот уровней</button>
     </div>
-
-    <div class="tab-content" id="contentPositions">
-      <h2>Открытые позиции роботов</h2>
-      <div style="margin-bottom: 12px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
-        <button class="primary" id="posRefresh">Обновить позиции</button>
-        <span class="muted" id="posUpdated">—</span>
-      </div>
-      <div class="table-wrap" style="max-height: 60vh;">
-        <table>
-          <thead>
-            <tr>
-              <th>Робот</th><th>Монета</th><th>Сторона</th><th>Кол-во</th>
-              <th>Вход</th><th>Текущая</th><th>PnL</th><th>PnL %</th>
-              <th>SL</th><th>TP</th><th>Открыта (МСК)</th><th>Действия</th>
-            </tr>
-          </thead>
-          <tbody id="posBody">
-            <tr><td colspan="12" class="empty">Загрузка…</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="muted" id="posErrors" style="margin-top: 8px; font-size: 12px;"></div>
-      <div class="muted" id="posNotes" style="margin-top: 6px; font-size: 12px;"></div>
-      <div class="muted" style="margin-top: 6px; font-size: 12px;">
-        Ручное закрытие идёт рыночным reduce-only ордером ключами робота и работает,
-        даже если робот остановлен. Робот при следующем тике сам увидит, что позиция закрыта.
-      </div>
+    <div style="margin-bottom: 12px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 13px;">
+      <span class="muted" id="holdUpdated">—</span>
+      <button class="primary" id="holdRefresh">Обновить</button>
     </div>
+    <div class="table-wrap" style="max-height: 62vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Процесс</th><th>Фаза</th>
+            <th>Почему ждёт</th><th>Детали</th><th>Обновлено (МСК)</th>
+          </tr>
+        </thead>
+        <tbody id="holdBody">
+          <tr><td colspan="6" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      «Почему ждёт» — причина, по которой робот пока не выставил ордер:
+      какой фильтр не пропустил вход. Процесс должен быть запущен, иначе
+      причины нет. Время — МСК.
+    </div>
+  </div>
 
-    <div class="tab-content" id="contentImpulse">
-      <h2>Скринер «Импульс»</h2>
-      <div style="margin-bottom: 12px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
-        <div class="chk-field" style="margin: 0;">
-          <input type="checkbox" id="impAutoMode" />
-          <label for="impAutoMode">Автоскан «Импульс»</label>
-        </div>
-        <label for="impAutoInterval">интервал</label>
-        <select id="impAutoInterval">
-          <option value="60">1 мин</option>
-          <option value="600">10 мин</option>
-          <option value="1800">30 мин</option>
-          <option value="3600">1 час</option>
+  <!-- ==================== ПОЗИЦИИ ==================== -->
+  <div class="tab-content" id="contentPositions" data-tab="positions">
+    <h2>Открытые позиции роботов</h2>
+    <div style="margin-bottom: 12px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+      <button class="primary" id="posRefresh">Обновить позиции</button>
+      <span class="muted" id="posUpdated">—</span>
+    </div>
+    <div class="table-wrap" style="max-height: 60vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Робот</th><th>Монета</th><th>Сторона</th><th>Кол-во</th>
+            <th>Вход</th><th>Текущая</th><th>PnL</th><th>PnL %</th>
+            <th>SL</th><th>TP</th><th>Открыта (МСК)</th><th>Действия</th>
+          </tr>
+        </thead>
+        <tbody id="posBody">
+          <tr><td colspan="12" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" id="posErrors" style="margin-top: 8px; font-size: 12px;"></div>
+    <div class="muted" id="posNotes" style="margin-top: 6px; font-size: 12px;"></div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Ручное закрытие идёт рыночным reduce-only ордером ключами робота и работает,
+      даже если робот остановлен. Робот при следующем тике сам увидит, что позиция закрыта.
+    </div>
+  </div>
+
+  <!-- ==================== СТАТИСТИКА ==================== -->
+  <div class="tab-content" id="contentStats" data-tab="stats">
+    <h2>Статистика сделок роботов</h2>
+    <div style="margin-bottom: 12px; display: flex; gap: 12px; flex-wrap: wrap; align-items: end;">
+      <div class="sp-field" style="min-width: 160px;">
+        <label>Робот</label>
+        <select id="statRobot">
+          <option value="all">Все роботы</option>
         </select>
-        <button class="primary" id="impScanNow">Сканировать сейчас</button>
-        <button id="impApplyMode">Применить режим</button>
-        <span class="muted" id="impModeNote">ручной запуск</span>
       </div>
-      <div class="settings-panel">
-        <h3><span class="dot"></span> Параметры «Импульс»</h3>
-        <div class="chk-field">
-          <input type="checkbox" id="impTabEnabled" checked />
-          <label for="impTabEnabled">Включить скринер «Импульс»</label>
-        </div>
-        <div class="chk-field">
-          <input type="checkbox" id="impTabNotify" checked />
-          <label for="impTabNotify">Всплывающее окно при импульсе</label>
-        </div>
-        <div class="sp-grid">
-          <div class="sp-field">
-            <label>Порог импульса % (0.1–50)</label>
-            <input type="number" id="impTabMinPct" value="4" min="0.1" max="50" step="0.1" />
-          </div>
-          <div class="sp-field">
-            <label>Окно анализа</label>
-            <select id="impTabWindow">
-              <option value="5">5 секунд</option>
-              <option value="60" selected>1 минута</option>
-            </select>
-          </div>
-          <div class="sp-field">
-            <label>Тип импульса</label>
-            <select id="impTabType">
-              <option value="price" selected>Цена за окно</option>
-              <option value="candle">Тело свечи</option>
-            </select>
-          </div>
-          <div class="sp-field">
-            <label>Таймфрейм (для свечей)</label>
-            <select id="impTabTimeframe">
-              <option value="1" selected>1 мин</option>
-              <option value="3">3 мин</option>
-              <option value="5">5 мин</option>
-              <option value="15">15 мин</option>
-              <option value="30">30 мин</option>
-              <option value="60">1 час</option>
-            </select>
-          </div>
-        </div>
-        <div class="sp-actions">
-          <button class="primary" id="impTabApply">Применить настройки</button>
-          <button id="impTabReset">Сбросить</button>
-        </div>
+      <div class="sp-field" style="min-width: 140px;">
+        <label>Период</label>
+        <select id="statDays">
+          <option value="7">7 дней</option>
+          <option value="30" selected>30 дней</option>
+          <option value="90">90 дней</option>
+        </select>
       </div>
-      <div class="muted" style="margin-top: 10px; font-size: 12px;">
-        Скринер ищет монеты с резким движением цены за выбранное окно.
-        Сигналы появляются в общей таблице скринеров и во вкладке POC-сигналы.
-        При авторежиме сканирование повторяется сам по выбранному интервалу.
-      </div>
+      <button class="primary" id="statRefresh">Обновить статистику</button>
+      <button id="statClear" style="background: transparent; color: var(--muted);">Очистить историю</button>
     </div>
-
-    <div class="tab-content" id="contentPoc">
-      <h2>POC-сигналы</h2>
-      <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
-        <button class="tab-btn active" id="pocSubAll">Все сигналы</button>
-        <button class="tab-btn" id="pocSubPinned">Избранные</button>
-      </div>
-      <div style="margin-bottom: 12px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
-        <div class="chk-field" style="margin: 0;">
-          <input type="checkbox" id="autoTrade" />
-          <label for="autoTrade">AUTO_TRADE — торговать сразу по сигналу</label>
-        </div>
-        <div class="chk-field" style="margin: 0;">
-          <label for="scanMode">Скан POC:</label>
-          <select id="scanMode">
-            <option value="manual">вручную</option>
-            <option value="auto">авто</option>
-          </select>
-          <label for="scanInterval">интервал</label>
-          <select id="scanInterval">
-            <option value="60">1 мин</option>
-            <option value="600">10 мин</option>
-            <option value="1800">30 мин</option>
-            <option value="3600">1 час</option>
-          </select>
-          <button id="pocScanNow">Сканировать сейчас</button>
-          <span class="muted" id="scanModeNote"></span>
-        </div>
-        <span class="muted">Ожидают подтверждения: <b id="pocPending">0</b></span>
-        <span class="muted">В работе: <b id="pocActive">0</b></span>
-        <span class="muted" id="pocStaleNote"></span>
-        <span class="muted" id="pocUpdated">—</span>
-        <button class="primary" id="pocRefresh">Обновить</button>
-        <button id="pocClear" title="Очистить все POC-сигналы (кроме закреплённых)">Очистить сигналы</button>
-        <span class="muted" id="pocClearHint" style="margin-left: 8px;">(закреплённые остаются)</span>
-      </div>
-      <div class="table-wrap" style="max-height: 62vh;">
-        <table>
-          <thead>
-            <tr>
-              <th>Состояние</th><th>Монета</th><th>Направление</th>
-              <th>Вход (уровень)</th><th>Цена</th><th>До уровня</th>
-              <th>Окна</th><th>Сигнал (МСК)</th><th>Закреплён</th><th>Действие</th>
-            </tr>
-          </thead>
-          <tbody id="pocBody">
-            <tr><td colspan="10" class="empty">Загрузка…</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="muted" style="margin-top: 6px; font-size: 12px;">
-        Сигнал приходит, когда цена входит в 15 % зону от ближайшего кластера
-        POC-уровней (уровни ближе 5 % объединены, вход — среднее цен).
-        В кластеры идут только подтверждённые объёмом уровни: тонкие уровни
-        сигналов не дают. Чем старше уровень (длиннее окно), тем он сильнее:
-        молодые уровни — это текущая зона торговли. «До уровня» — расстояние
-        от цены до уровня в процентах от самого уровня.
-        TP и SL считает робот. При AUTO_TRADE=false сигнал ждёт подтверждения.
-        «В работе» — сигнал принят в автоторг, а не гарантия, что ордера стоят
-        на бирже: сетка могла быть снята по TTL или по уходу цены от уровня.
-        Закреплённые сигналы не удаляются при очистке списка.
-      </div>
+    <div class="stats" id="statMetrics" style="margin-bottom: 16px;"></div>
+    <div class="table-wrap" style="max-height: 50vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Робот</th><th>Монета</th><th>Сторона</th><th>Цена входа</th>
+            <th>Цена выхода</th><th>PnL</th><th>PnL %</th><th>Причина</th><th>Закрыто (МСК)</th>
+          </tr>
+        </thead>
+        <tbody id="statBody">
+          <tr><td colspan="9" class="empty">Нет данных о сделках.</td></tr>
+        </tbody>
+      </table>
     </div>
-
-    <div class="tab-content" id="contentTrendSignals">
-      <h2>Тренд сигналы</h2>
-      <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
-        <button class="tab-btn active" id="trendSubAll">Все сигналы</button>
-        <button class="tab-btn" id="trendSubPinned">Избранные</button>
-      </div>
-      <div style="margin-bottom: 12px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
-        <span class="muted" id="trendUpdated">—</span>
-        <button class="primary" id="trendScan" title="Запустить скринер «Тренд EMA/ADX»">Сканировать</button>
-        <button id="trendRefresh" title="Перечитать последний скан">Обновить</button>
-        <button id="trendClear" title="Очистить все тренд-сигналы (кроме закреплённых)">Очистить сигналы</button>
-        <span class="muted" id="trendClearHint" style="margin-left: 8px;">(закреплённые остаются)</span>
-      </div>
-      <div class="table-wrap" style="max-height: 62vh;">
-        <table>
-          <thead>
-            <tr>
-              <th>Монета</th><th>Направление</th><th>Цена</th><th>Скринер</th>
-              <th>Оценка</th><th>Закреплён</th><th>Найдено (МСК)</th><th>Детали</th><th>Действие</th>
-            </tr>
-          </thead>
-          <tbody id="trendBody">
-            <tr><td colspan="9" class="empty">Загрузка…</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="muted" style="margin-top: 6px; font-size: 12px;">
-        Тренд-сигналы приходят от скринера «Тренд EMA/ADX». Показываются сигналы
-        со скринера robot_trend (EMA 23/50/200, ADX ≥ 26). Детали сигнала — в
-        колонке «Детали» (EMA, ADX, DI, объём, зазор и т.д.). «Обновить»
-        перечитывает последний скан, «Сканировать» запускает новый.
-        Закреплённые сигналы не удаляются при очистке списка.
-      </div>
-    </div>
-
-    <div class="tab-content" id="contentLevels">
-      <h2>Сигналы уровней</h2>
-      <div class="tabs" style="margin-bottom: 12px; border-bottom: 1px solid var(--border);">
-        <button class="tab-btn active" id="levelsSubExtremes">У хая/лоя</button>
-        <button class="tab-btn" id="levelsSubStreak">Серии 1м/5м</button>
-      </div>
-      <div style="margin-bottom: 12px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px;">
-        <span class="muted" id="levelsUpdated">—</span>
-        <button class="primary" id="levelsScan" title="Запустить активный скринер">Сканировать</button>
-        <button id="levelsRefresh" title="Перечитать последний скан">Обновить</button>
-        <span class="muted" id="levelsScanNote"></span>
-      </div>
-      <div class="table-wrap" style="max-height: 62vh;">
-        <table>
-          <thead>
-            <tr>
-              <th>Монета</th><th>Направление</th><th>Цена</th><th>Сигнал</th>
-              <th>Оценка</th><th>Закреплён</th><th>Найдено (МСК)</th><th>Детали</th><th>Действие</th>
-            </tr>
-          </thead>
-          <tbody id="levelsBody">
-            <tr><td colspan="9" class="empty">Загрузка…</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="muted" style="margin-top: 6px; font-size: 12px;">
-        «У хая/лоя» — цена подошла на 20 % к историческому максимуму (SHORT)
-        или минимуму (LONG). «Серии 1м/5м» — 4 и более подряд закрытых свечей
-        одного направления. Историю хая/лоя тяжёлая — её достаточно обновлять
-        раз в час, серии — каждые пару минут. Запуск — кнопкой «Сканировать»
-        (активная подвкладка) или «Сканировать всё» в шапке.
-        Закреплённые сигналы не удаляются при очистке списка.
-      </div>
-    </div>
+  </div>
    </div>
 
 <div class="modal-overlay" id="impulseModal">
@@ -1204,23 +1381,27 @@ function scoreColor(score) {
   return "#8b98ad";
 }
 
-function filtered() {
-  const q = $("search").value.trim().toUpperCase();
-  const screener = $("fScreener").value;
-  const side = $("fSide").value;
-  const sort = $("fSort").value;
-  let rows = state.signals.filter((s) => {
-    if (q && !String(s.symbol).toUpperCase().includes(q)) return false;
-    if (screener && s.screener !== screener) return false;
-    if (side && s.side !== side) return false;
-    return true;
-  });
+// Скринеры с общей таблицей сигналов (одинаковые колонки).
+const COMBO_SCREENERS = ["all", "impulse", "krugloe", "flat", "pump"];
+// Вкладки «Все сигналы / Избранные»: запоминаем выбор по каждому скринеру.
+const pinnedOnly = {};
+// Все вкладки скринеров: для статуса и автоскана.
+const SCREENER_NAMES = [
+  "all", "impulse", "krugloe", "trend", "flat",
+  "extremes", "streak", "pump", "yrovni",
+];
+
+function contentId(name) {
+  return "content" + name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function sortKeyFns() {
   const score = (s) => (s.score === null || s.score === undefined ? -1 : s.score);
   const d = (s, key, fallback) =>
     (s.detail && s.detail[key] !== undefined && s.detail[key] !== null)
       ? s.detail[key]
       : fallback;
-  const keyFn = {
+  return {
     score_desc:  (s) => -score(s),
     score_asc:   (s) => score(s),
     time_desc:   (s) => -new Date(s.found_at).getTime(),
@@ -1234,6 +1415,22 @@ function filtered() {
     vol_trend_desc: (s) => (d(s, "volume_trend_pct", null) !== null ? -d(s, "volume_trend_pct", 0) : 9999),
     vol_trend_asc:  (s) => (d(s, "volume_trend_pct", null) !== null ? d(s, "volume_trend_pct", 0) : 9999),
   };
+}
+
+function comboRows(name) {
+  const root = $(contentId(name));
+  if (!root) return [];
+  const q = (root.querySelector(".scr-search")?.value || "").trim().toUpperCase();
+  const side = root.querySelector(".scr-side")?.value || "";
+  const sort = root.querySelector(".scr-sort")?.value || "score_desc";
+  let rows = state.signals.filter((s) => {
+    if (name !== "all" && s.screener !== name) return false;
+    if (pinnedOnly[name] && !s.pinned) return false;
+    if (q && !String(s.symbol).toUpperCase().includes(q)) return false;
+    if (side && s.side !== side) return false;
+    return true;
+  });
+  const keyFn = sortKeyFns();
   const fn = keyFn[sort] || keyFn.score_desc;
   rows.sort((a, b) => {
     const va = fn(a), vb = fn(b);
@@ -1243,49 +1440,78 @@ function filtered() {
   return rows;
 }
 
-function renderTable() {
-  const rows = filtered();
-  const body = $("tbody");
-  if (!rows.length) {
-    body.innerHTML = `<tr><td colspan="11" class="empty">
-      Сигналов нет — ждём следующего сканирования.</td></tr>`;
-    return;
-  }
-  body.innerHTML = rows.map((s, i) => {
-    const key = `${s.screener}:${s.symbol}`;
-    const isNew = !seen.has(key);
-    if (isNew) seen.add(key);
-    const sc = s.score === null || s.score === undefined ? null : Number(s.score);
-    const width = sc === null ? 0 : Math.max(0, Math.min(100, sc));
-    const side = esc(s.side || "NEUTRAL");
-    const d = s.detail || {};
-    const chg = d.change_24h_pct !== undefined && d.change_24h_pct !== null ? Number(d.change_24h_pct) : null;
-    const atrV = d.atr_pct !== undefined && d.atr_pct !== null ? Number(d.atr_pct) : null;
-    const vt = d.volume_trend_pct !== undefined && d.volume_trend_pct !== null ? Number(d.volume_trend_pct) : null;
-    const impCls = s.screener === "impulse" ? " impulse-row" : "";
-    return `<tr class="${isNew ? "new" : ""}${impCls}" data-idx="${i}">
-      <td class="sym" data-symbol="${esc(s.symbol)}"
-          title="${s.screener === "impulse" ? "Инфо об импульсе" : "Открыть в Tiger Trade"}">${esc(s.symbol)}</td>
-      <td><div class="screen-name">${esc(s.title || s.screener)}</div>
-          <div class="screen-name">${esc(s.label || "")}</div></td>
-      <td><span class="badge ${side}">${side}</span></td>
-      <td>${fmtPrice(s.price)}</td>
-      <td>${chg !== null ? fmtChange(chg) : '<span class="chg-flat">—</span>'}</td>
-      <td>${fmtAtr(atrV)}</td>
-      <td>${fmtVolTrend(vt)}</td>
-      <td>${fmtTurnover(s.turnover_24h)}</td>
-      <td class="detail">${esc(detailText(s.detail))}</td>
-      <td class="time">${fmtClock(s.found_at)}</td>
-      <td><button class="sig-add" data-symbol="${esc(s.symbol)}" data-screener="${esc(s.screener)}"
-          title="Добавить монету роботу">＋</button></td>
-    </tr>`;
-  }).join("");
-  body.querySelectorAll(".sig-add").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      addSignalToRobot(btn.dataset.screener, btn.dataset.symbol);
+function comboRowHtml(name, s) {
+  const key = `${s.screener}:${s.symbol}`;
+  const isNew = !seen.has(key);
+  if (isNew) seen.add(key);
+  const side = esc(s.side || "NEUTRAL");
+  const d = s.detail || {};
+  const chg = d.change_24h_pct !== undefined && d.change_24h_pct !== null ? Number(d.change_24h_pct) : null;
+  const atrV = d.atr_pct !== undefined && d.atr_pct !== null ? Number(d.atr_pct) : null;
+  const vt = d.volume_trend_pct !== undefined && d.volume_trend_pct !== null ? Number(d.volume_trend_pct) : null;
+  const impCls = s.screener === "impulse" ? " impulse-row" : "";
+  const pinTitle = s.pinned ? "Убрать из избранного" : "Добавить в избранное";
+  return `<tr class="${isNew ? "new" : ""}${impCls}" data-combo="${esc(name)}"
+      data-symbol="${esc(s.symbol)}">
+    <td class="sym" data-symbol="${esc(s.symbol)}"
+        title="${s.screener === "impulse" ? "Инфо об импульсе" : "Открыть в Tiger Trade"}">${esc(s.symbol)}</td>
+    <td><div class="screen-name">${esc(s.title || s.screener)}</div>
+        <div class="screen-name">${esc(s.label || "")}</div></td>
+    <td><span class="badge ${side}">${side}</span></td>
+    <td>${fmtPrice(s.price)}</td>
+    <td>${chg !== null ? fmtChange(chg) : '<span class="chg-flat">—</span>'}</td>
+    <td>${fmtAtr(atrV)}</td>
+    <td>${fmtVolTrend(vt)}</td>
+    <td>${fmtTurnover(s.turnover_24h)}</td>
+    <td class="detail">${esc(detailText(s.detail))}</td>
+    <td class="time">${fmtClock(s.found_at)}</td>
+    <td>
+      <button class="sig-pin" data-symbol="${esc(s.symbol)}" data-screener="${esc(s.screener)}"
+          data-pinned="${s.pinned ? "1" : "0"}" title="${pinTitle}">${s.pinned ? "★" : "☆"}</button>
+      <button class="sig-add" data-symbol="${esc(s.symbol)}" data-screener="${esc(s.screener)}"
+          title="Добавить монету роботу">＋</button>
+    </td>
+  </tr>`;
+}
+
+async function toggleComboPin(screener, symbol, pinned) {
+  try {
+    const res = await fetch("/api/signals/pin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ screener, symbol, pinned: !pinned }),
     });
-  });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    load();
+  } catch (err) {
+    toast("Не удалось закрепить: " + err.message, true);
+  }
+}
+
+function renderComboTables() {
+  for (const name of COMBO_SCREENERS) {
+    const body = $("tbody_" + name);
+    if (!body) continue;
+    const rows = comboRows(name);
+    body.innerHTML = rows.length
+      ? rows.map((s) => comboRowHtml(name, s)).join("")
+      : `<tr><td colspan="11" class="empty">
+          Сигналов нет — ждём следующего сканирования.</td></tr>`;
+    body.querySelectorAll(".sig-add").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        addSignalToRobot(btn.dataset.screener, btn.dataset.symbol);
+      });
+    });
+    body.querySelectorAll(".sig-pin").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleComboPin(
+          btn.dataset.screener, btn.dataset.symbol, btn.dataset.pinned === "1"
+        );
+      });
+    });
+  }
 }
 
 function fmtDur(sec) {
@@ -1317,44 +1543,34 @@ function scanProgressHtml(s) {
   </div>`;
 }
 
-function renderCards() {
-  const cards = $("cards");
-  if (!state.screeners.length) {
-    cards.innerHTML = `<div class="card muted">Скринеры не включены.</div>`;
-    return;
+function renderScreenerChrome() {
+  for (const name of SCREENER_NAMES) {
+    const st = (state.screeners || []).find((s) => s.name === name);
+    const meta = document.querySelector(`[data-meta="${name}"]`);
+    if (meta) {
+      if (!st) {
+        meta.textContent = "—";
+      } else {
+        const parts = [];
+        parts.push(st.running ? "сканирует…" : (st.error ? "ошибка" : "ожидание"));
+        parts.push("сигналов: " + (st.count ?? 0));
+        if (st.last_run_at) parts.push("скан: " + fmtClock(st.last_run_at));
+        if (st.duration_sec != null) parts.push(st.duration_sec.toFixed(1) + " с");
+        if (st.scanned) parts.push("проверено: " + st.scanned);
+        if (st.error) parts.push(st.error);
+        meta.textContent = parts.join(" · ");
+      }
+    }
+    const prog = document.querySelector(`[data-progress="${name}"]`);
+    if (prog) prog.innerHTML = st ? scanProgressHtml(st) : "";
+    const scanBtn = document.querySelector(`[data-scan="${name}"]`);
+    if (scanBtn) {
+      scanBtn.disabled = Boolean(st && st.running);
+      scanBtn.textContent = st && st.running ? "Сканирует…" : "Сканировать";
+    }
+    const stopBtn = document.querySelector(`[data-stop="${name}"]`);
+    if (stopBtn) stopBtn.hidden = !(st && st.running);
   }
-  cards.innerHTML = state.screeners.map((s) => {
-    const cls = s.running ? "running" : (s.error ? "error" : "");
-    const status = s.running
-      ? '<span class="pulse"></span>'
-      : (s.error ? "ошибка" : "ожидание");
-    return `<div class="card ${cls}">
-      <div class="top">
-        <b>${esc(s.title)}</b>
-        <span class="muted">${status}</span>
-      </div>
-      <div class="rows">
-        <div><span class="k">Сигналов</span><span>${s.count ?? 0}</span></div>
-        <div><span class="k">Последний скан</span>
-          <span>${s.last_run_at ? fmtClock(s.last_run_at) : "—"}</span></div>
-        <div><span class="k">Длительность</span>
-          <span>${s.duration_sec ? s.duration_sec.toFixed(1) + "с" : "—"}</span></div>
-        <div><span class="k">Следующий</span>
-          <span>${s.next_run_at ? fmtClock(s.next_run_at) : "—"}</span></div>
-      </div>
-      ${scanProgressHtml(s)}
-      ${s.error ? `<div class="err">${esc(s.error)}</div>` : ""}
-      <button data-scan="${esc(s.name)}" ${s.running ? "disabled" : ""}>
-        ${s.running ? "Сканирует…" : "Сканировать"}</button>
-      ${s.running ? `<button class="stop" data-stop="${esc(s.name)}">Остановить</button>` : ""}
-    </div>`;
-  }).join("");
-  cards.querySelectorAll("button[data-scan]").forEach((btn) => {
-    btn.addEventListener("click", () => scanOne(btn.dataset.scan));
-  });
-  cards.querySelectorAll("button[data-stop]").forEach((btn) => {
-    btn.addEventListener("click", () => stopScan(btn.dataset.stop));
-  });
 }
 
 function render() {
@@ -1364,19 +1580,8 @@ function render() {
   $("mUpdated").textContent = fmtClock(state.generated_at);
   $("updated").textContent = "обновлено " + fmtClock(state.generated_at);
   $("liveDot").className = "dot";
-  renderTable();
-  renderCards();
-}
-
-function fillScreenerFilter() {
-  const select = $("fScreener");
-  const current = select.value;
-  const options = ['<option value="">Все скринеры</option>'];
-  for (const s of state.screeners) {
-    options.push(`<option value="${esc(s.name)}">${esc(s.title)}</option>`);
-  }
-  select.innerHTML = options.join("");
-  select.value = current;
+  renderComboTables();
+  renderScreenerChrome();
 }
 
 async function load() {
@@ -1389,7 +1594,6 @@ async function load() {
       lastSeenAt = new Date().toISOString();
       primed = true;
     }
-    fillScreenerFilter();
     render();
     updateNewSignalsBtn();
   } catch (err) {
@@ -1399,10 +1603,21 @@ async function load() {
   }
 }
 
-async function clearSignals() {
-  if (!confirm("Удалить все сигналы со всех скринеров?")) return;
+async function clearSignals(name) {
+  if (name === "poc") {
+    await clearPocSignals();
+    return;
+  }
+  const label = name === "all" ? "со всех скринеров" : `скринера «${name}»`;
+  if (!confirm(`Удалить сигналы ${label}? Закреплённые останутся.`)) return;
   try {
-    const res = await fetch("/api/signals/clear", { method: "POST" });
+    const body = { keep_pinned: true };
+    if (name !== "all") body.screener = name;
+    const res = await fetch("/api/signals/clear", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
     toast("Сигналы очищены: " + data.cleared);
@@ -1481,14 +1696,18 @@ function resetSettings() {
   $("spExclude").value = "BTCUSDT, ETHUSDT";
 }
 
-function toggleAllPanel() {
-  if (!$("contentScreeners").classList.contains("active")) switchTab("screeners");
-  const panel = $("allPanel");
-  const btn = $("toggleAllPanel");
+const SETTINGS_PANELS = {
+  all: "allPanel",
+  impulse: "impulseSettingsPanel",
+};
+
+function toggleSettingsPanel(name) {
+  const panel = $(SETTINGS_PANELS[name]);
+  if (!panel) return;
   const show = !panel.classList.contains("show");
   panel.classList.toggle("show", show);
-  btn.classList.toggle("active", show);
-  if (show) loadSettings();
+  if (show && name === "all") loadSettings();
+  if (show && name === "impulse") loadImpulseTabSettings();
 }
 
 // Импульс: настройки + модальное окно
@@ -1501,66 +1720,6 @@ let impulseSettings = {
   enabled: true,
   notify_popup: true,
 };
-
-async function loadImpulseSettings() {
-  try {
-    const res = await fetch("/api/settings/impulse", { cache: "no-store" });
-    if (!res.ok) return;
-    const s = await res.json();
-    impulseSettings = s;
-    $("impEnabled").checked = s.enabled !== false;
-    $("impNotify").checked = s.notify_popup !== false;
-    $("impMinPct").value = s.min_move_pct ?? 4;
-    $("impWindow").value = s.window_sec ?? 60;
-    $("impType").value = s.impulse_type ?? "price";
-    $("impTimeframe").value = s.timeframe || "1";
-  } catch { /* ignore */ }
-}
-
-async function applyImpulseSettings() {
-  const settings = {
-    enabled: $("impEnabled").checked,
-    notify_popup: $("impNotify").checked,
-    min_move_pct: parseFloat($("impMinPct").value || "4"),
-    confirmation_candles: 0,
-    timeframe: $("impTimeframe").value,
-    window_sec: parseInt($("impWindow").value || "60", 10),
-    impulse_type: $("impType").value,
-  };
-  try {
-    const res = await fetch("/api/settings/impulse", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(settings),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
-    impulseSettings = data.settings;
-    toast("Настройки «Импульс» сохранены, сканирование запущено");
-    setTimeout(load, 800);
-  } catch (err) {
-    toast("Не удалось сохранить: " + err.message, true);
-  }
-}
-
-function resetImpulseSettings() {
-  $("impEnabled").checked = true;
-  $("impNotify").checked = true;
-  $("impMinPct").value = 4;
-  $("impWindow").value = 60;
-  $("impType").value = "price";
-  $("impTimeframe").value = "1";
-}
-
-function toggleImpulsePanel() {
-  if (!$("contentScreeners").classList.contains("active")) switchTab("screeners");
-  const panel = $("impulsePanel");
-  const btn = $("toggleImpulsePanel");
-  const show = !panel.classList.contains("show");
-  panel.classList.toggle("show", show);
-  btn.classList.toggle("active", show);
-  if (show) loadImpulseSettings();
-}
 
 function openImpulseModal(signal) {
   const d = signal.detail || {};
@@ -1591,51 +1750,7 @@ function closeImpulseModal() {
   $("impulseModal").classList.remove("show");
 }
 
-// Отдельная вкладка «Импульс»: режим автоскана + полная панель настроек.
-async function loadImpulseMode() {
-  try {
-    const res = await fetch("/api/impulse-mode", { cache: "no-store" });
-    if (!res.ok) return;
-    const data = await res.json();
-    $("impAutoMode").checked = data.mode === "auto";
-    $("impAutoInterval").value = String(data.interval_sec || 600);
-    $("impModeNote").textContent = data.mode === "auto"
-      ? "фоновый скан каждые " +
-        (data.interval_sec === 3600 ? "1 час" : (data.interval_sec / 60) + " мин")
-      : "только по кнопке";
-  } catch { /* режим не критичен для показа */ }
-}
-
-async function saveImpulseMode() {
-  const body = {
-    mode: $("impAutoMode").checked ? "auto" : "manual",
-    interval_sec: Number($("impAutoInterval").value),
-  };
-  try {
-    const res = await fetch("/api/impulse-mode", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
-    await loadImpulseMode();
-    toast(body.mode === "auto" ? "Автоскан «Импульс» включён" : "Автоскан выключен");
-  } catch (err) {
-    toast("Не удалось сохранить режим: " + err.message, true);
-  }
-}
-
-async function scanImpulseNow() {
-  try {
-    const res = await fetch("/api/scan/impulse", { method: "POST" });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    toast("Сканирование «Импульс» запущено");
-  } catch (err) {
-    toast("Не удалось запустить скан: " + err.message, true);
-  }
-}
-
+// Полная панель настроек «Импульс» (вкладка скринера).
 async function loadImpulseTabSettings() {
   try {
     const res = await fetch("/api/settings/impulse", { cache: "no-store" });
@@ -1683,6 +1798,68 @@ function resetImpulseTabSettings() {
   $("impTabWindow").value = 60;
   $("impTabType").value = "price";
   $("impTabTimeframe").value = "1";
+}
+
+// ==================== Автоскан вкладок ====================
+let autoScanSettings = {};
+
+function buildAutoControls() {
+  document.querySelectorAll(".scr-auto[data-auto]").forEach((box) => {
+    const name = box.dataset.auto;
+    box.innerHTML = `
+      <label><input type="checkbox" class="auto-enabled" /> Автоскан</label>
+      <select class="auto-interval">
+        <option value="60">1 мин</option>
+        <option value="600">10 мин</option>
+        <option value="1800">30 мин</option>
+        <option value="3600">1 час</option>
+      </select>
+      <button class="auto-apply">Применить</button>
+      <span class="muted auto-note"></span>`;
+    box.querySelector(".auto-apply").addEventListener("click", () => saveAutoScan(name, box));
+  });
+}
+
+function applyAutoToBox(box, name) {
+  const settings = autoScanSettings[name] || { mode: "manual", interval_sec: 600 };
+  box.querySelector(".auto-enabled").checked = settings.mode === "auto";
+  box.querySelector(".auto-interval").value = String(settings.interval_sec || 600);
+  box.querySelector(".auto-note").textContent =
+    settings.mode === "auto" ? "фоновый скан включён" : "только по кнопке";
+}
+
+async function loadAutoScans() {
+  try {
+    const res = await fetch("/api/auto-scan", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    autoScanSettings = data.screeners || {};
+    document.querySelectorAll(".scr-auto[data-auto]").forEach((box) => {
+      applyAutoToBox(box, box.dataset.auto);
+    });
+  } catch { /* режим не критичен для показа */ }
+}
+
+async function saveAutoScan(name, box) {
+  const body = {
+    screener: name,
+    mode: box.querySelector(".auto-enabled").checked ? "auto" : "manual",
+    interval_sec: Number(box.querySelector(".auto-interval").value),
+  };
+  try {
+    const res = await fetch("/api/auto-scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    autoScanSettings[name] = { mode: data.mode, interval_sec: data.interval_sec };
+    applyAutoToBox(box, name);
+    toast(body.mode === "auto" ? "Автоскан включён" : "Автоскан выключен");
+  } catch (err) {
+    toast("Не удалось сохранить автоскан: " + err.message, true);
+  }
 }
 
 // ==================== Тренд-робот ====================
@@ -1961,33 +2138,42 @@ function schedule() {
 
 $("refresh").addEventListener("click", load);
 $("scanAll").addEventListener("click", () => post("/api/scan"));
-// Один обработчик на весь документ: тикер с data-symbol открывается в Tiger
-// Trade из любой вкладки (сигналы, позиции, статистика, здоровье).
+// Один обработчик на весь документ: панель скринера, тикер в Tiger Trade,
+// карточка импульса — из любой вкладки.
 document.addEventListener("click", (e) => {
-  if (e.target.closest("button")) return;
-  const row = e.target.closest("tr[data-idx]");
-  if (row) {
-    const sig = filtered()[Number(row.dataset.idx)];
-    if (sig && sig.screener === "impulse") {
-      openImpulseModal(sig);
+  const btn = e.target.closest("button");
+  if (btn) {
+    if (btn.dataset.scan && SCREENER_NAMES.includes(btn.dataset.scan)) {
+      scanOne(btn.dataset.scan); return;
+    }
+    if (btn.dataset.stop && SCREENER_NAMES.includes(btn.dataset.stop)) {
+      stopScan(btn.dataset.stop); return;
+    }
+    if (btn.dataset.refresh) {
+      const name = btn.dataset.refresh;
+      if (name === "poc") loadPocSignals();
+      else if (name === "trend") loadTrendSignals();
+      else if (name === "extremes" || name === "streak") loadLevels();
+      else load();
       return;
     }
+    if (btn.dataset.clear) { clearSignals(btn.dataset.clear); return; }
+    if (btn.dataset.settings) { toggleSettingsPanel(btn.dataset.settings); return; }
+    return;
+  }
+  const row = e.target.closest("tr[data-combo]");
+  if (row && row.dataset.combo === "impulse") {
+    const sig = state.signals.find(
+      (s) => s.screener === "impulse" && s.symbol === row.dataset.symbol
+    );
+    if (sig) { openImpulseModal(sig); return; }
   }
   const cell = e.target.closest("[data-symbol]");
   if (cell) openTiger(cell.dataset.symbol);
 });
 $("interval").addEventListener("change", schedule);
-$("search").addEventListener("input", renderTable);
-$("clearSignals").addEventListener("click", clearSignals);
-$("fScreener").addEventListener("change", renderTable);
-$("fSide").addEventListener("change", renderTable);
-$("fSort").addEventListener("change", renderTable);
-$("toggleAllPanel").addEventListener("click", toggleAllPanel);
 $("spApply").addEventListener("click", applySettings);
 $("spReset").addEventListener("click", resetSettings);
-$("toggleImpulsePanel").addEventListener("click", toggleImpulsePanel);
-$("impApply").addEventListener("click", applyImpulseSettings);
-$("impReset").addEventListener("click", resetImpulseSettings);
 $("impClose").addEventListener("click", closeImpulseModal);
 $("impulseModal").addEventListener("click", (e) => {
   if (e.target === $("impulseModal")) closeImpulseModal();
@@ -2400,9 +2586,12 @@ async function loadPositions() {
 
 function renderPositions(data) {
   openPositions = data.positions || [];
-  $("tabPositions").textContent = openPositions.length
-    ? `Позиции (${openPositions.length})`
-    : "Позиции";
+  const posTab = document.querySelector('#mainTabs .tab-btn[data-tab="positions"]');
+  if (posTab) {
+    posTab.textContent = openPositions.length
+      ? `Позиции (${openPositions.length})`
+      : "Позиции";
+  }
   $("posUpdated").textContent = data.generated_at
     ? "обновлено " + fmtClock(data.generated_at)
     : "—";
@@ -2637,53 +2826,31 @@ function switchHoldRobot(robot) {
   loadHoldStatus();
 }
 
+const TAB_LOADERS = {
+  all: load,
+  impulse: loadImpulseTabSettings,
+  krugloe: load,
+  trend: () => { loadTrendSignals(); switchTrendSubTab("all"); },
+  flat: load,
+  extremes: loadLevels,
+  streak: loadLevels,
+  pump: load,
+  poc: () => { loadPocSignals(); switchPocSubTab("all"); },
+  robots: () => { loadRobots(); switchRobotSubTab("robots"); },
+  hold: () => switchHoldRobot(holdRobot),
+  positions: loadPositions,
+  stats: loadStats,
+};
+
 function switchTab(tabName) {
-  document.querySelectorAll(".tab-btn").forEach((btn) => btn.classList.remove("active"));
-  document.querySelectorAll(".tab-content").forEach((el) => el.classList.remove("active"));
-  
-  if (tabName === "screeners") {
-    $("tabScreeners").classList.add("active");
-    $("contentScreeners").classList.add("active");
-  } else if (tabName === "robots") {
-    $("tabRobots").classList.add("active");
-    $("contentRobots").classList.add("active");
-    loadRobots();
-    // по умолчанию показываем управление роботами
-    switchRobotSubTab("robots");
-  } else if (tabName === "stats") {
-    $("tabStats").classList.add("active");
-    $("contentStats").classList.add("active");
-    loadStats();
-  } else if (tabName === "hold") {
-    $("tabHold").classList.add("active");
-    $("contentHold").classList.add("active");
-    switchHoldRobot(holdRobot);
-  } else if (tabName === "positions") {
-    $("tabPositions").classList.add("active");
-    $("contentPositions").classList.add("active");
-    loadPositions();
-  } else if (tabName === "impulse") {
-    $("tabImpulse").classList.add("active");
-    $("contentImpulse").classList.add("active");
-    loadImpulseMode();
-    loadImpulseTabSettings();
-  } else if (tabName === "poc") {
-    $("tabPoc").classList.add("active");
-    $("contentPoc").classList.add("active");
-    loadPocSignals();
-    loadScanMode();
-    switchPocSubTab("all");
-  } else if (tabName === "trend-signals") {
-    $("tabTrendSignals").classList.add("active");
-    $("contentTrendSignals").classList.add("active");
-    loadTrendSignals();
-    switchTrendSubTab("all");
-  } else if (tabName === "levels") {
-    $("tabLevels").classList.add("active");
-    $("contentLevels").classList.add("active");
-    switchLevelsSub(levelsSub);
-    loadLevels();
-  }
+  document.querySelectorAll("#mainTabs .tab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tabName);
+  });
+  document.querySelectorAll(".tab-content").forEach((el) => {
+    el.classList.toggle("active", el.dataset.tab === tabName);
+  });
+  const loader = TAB_LOADERS[tabName];
+  if (loader) loader();
 }
 
 function switchRobotSubTab(sub) {
@@ -2710,7 +2877,7 @@ function switchPocSubTab(sub) {
 }
 
 function switchTrendSubTab(sub) {
-  document.querySelectorAll("#contentTrendSignals .tab-btn").forEach((btn) => btn.classList.remove("active"));
+  document.querySelectorAll("#contentTrend .tab-btn").forEach((btn) => btn.classList.remove("active"));
   if (sub === "all") {
     $("trendSubAll").classList.add("active");
   } else if (sub === "pinned") {
@@ -2719,17 +2886,9 @@ function switchTrendSubTab(sub) {
   renderTrendSignals($trendLastData || { signals: [] });
 }
 
-$("tabScreeners").addEventListener("click", () => switchTab("screeners"));
-$("tabRobots").addEventListener("click", () => switchTab("robots"));
-$("tabStats").addEventListener("click", () => switchTab("stats"));
-$("tabPositions").addEventListener("click", () => switchTab("positions"));
-$("tabPoc").addEventListener("click", () => switchTab("poc"));
-$("tabTrendSignals").addEventListener("click", () => switchTab("trend-signals"));
-$("tabLevels").addEventListener("click", () => switchTab("levels"));
-$("tabHold").addEventListener("click", () => switchTab("hold"));
-$("tabImpulse").addEventListener("click", () => switchTab("impulse"));
-$("impApplyMode").addEventListener("click", saveImpulseMode);
-$("impScanNow").addEventListener("click", scanImpulseNow);
+document.querySelectorAll("#mainTabs .tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
 $("impTabApply").addEventListener("click", applyImpulseTabSettings);
 $("impTabReset").addEventListener("click", resetImpulseTabSettings);
 $("holdRefresh").addEventListener("click", loadHoldStatus);
@@ -2750,10 +2909,25 @@ $("pocSubAll").addEventListener("click", () => switchPocSubTab("all"));
 $("pocSubPinned").addEventListener("click", () => switchPocSubTab("pinned"));
 $("trendSubAll").addEventListener("click", () => switchTrendSubTab("all"));
 $("trendSubPinned").addEventListener("click", () => switchTrendSubTab("pinned"));
-$("levelsSubExtremes").addEventListener("click", () => switchLevelsSub("extremes"));
-$("levelsSubStreak").addEventListener("click", () => switchLevelsSub("streak"));
-$("levelsRefresh").addEventListener("click", loadLevels);
-$("levelsScan").addEventListener("click", scanLevelsNow);
+// Таблица сигналов фильтруется и перерисовывается через делегирование ниже.
+document.addEventListener("input", (e) => {
+  if (e.target.matches(".scr-search")) renderComboTables();
+});
+document.addEventListener("change", (e) => {
+  if (e.target.matches(".scr-side, .scr-sort")) renderComboTables();
+});
+// Подвкладки «Все сигналы / Избранные» у скринеров с общей таблицей.
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-pin-scr]");
+  if (!btn) return;
+  const name = btn.dataset.pinScr;
+  pinnedOnly[name] = btn.dataset.pinTab === "pinned";
+  btn.parentElement
+    .querySelectorAll("[data-pin-scr]")
+    .forEach((b) => b.classList.toggle("active", b === btn));
+  if (name === "extremes" || name === "streak") renderLevels();
+  else renderComboTables();
+});
 
 $("coinsSearch").addEventListener("input", renderCoinsList);
 $("coinsReload").addEventListener("click", () => loadBybitSymbols(true));
@@ -2899,8 +3073,6 @@ async function loadPocSignals() {
   }
 }
 
-$("trendRefresh").addEventListener("click", loadTrendSignals);
-$("trendScan").addEventListener("click", scanTrendNow);
 
 async function scanTrendNow() {
   try {
@@ -3100,9 +3272,6 @@ async function loadTrendSignals() {
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
     $trendLastData = data;
-    $("trendUpdated").textContent =
-      "Обновлено: " + fmtClock(new Date().toISOString()) +
-      " · сигналов: " + (data.signals || []).length;
     renderTrendSignals(data);
   } catch (err) {
     $("trendBody").innerHTML =
@@ -3203,73 +3372,65 @@ async function clearTrendSignals() {
 }
 
 // ==================== Сигналы уровней ====================
-// Две подвкладки одного раздела: исторические хай/лой и серии свечей.
-let levelsSub = "extremes";
+// Две отдельные вкладки: исторические хай/лой и серии свечей.
+const LEVELS_BODIES = { extremes: "extremesBody", streak: "streakBody" };
 let levelsLastData = { signals: [] };
-
-function levelsScreener() {
-  return levelsSub === "streak" ? "streak" : "extremes";
-}
-
-function switchLevelsSub(sub) {
-  levelsSub = sub;
-  document.querySelectorAll("#contentLevels .tab-btn").forEach((btn) => btn.classList.remove("active"));
-  $(sub === "streak" ? "levelsSubStreak" : "levelsSubExtremes").classList.add("active");
-  renderLevels();
-}
 
 async function loadLevels() {
   try {
     const res = await fetch("/api/signals", { cache: "no-store" });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
-    const signals = (data.signals || []).filter(
-      (s) => s.screener === "extremes" || s.screener === "streak"
-    );
-    levelsLastData = { signals };
-    $("levelsUpdated").textContent =
-      "Обновлено: " + fmtClock(new Date().toISOString()) +
-      " · сигналов: " + signals.length;
+    levelsLastData = {
+      signals: (data.signals || []).filter(
+        (s) => s.screener === "extremes" || s.screener === "streak"
+      ),
+    };
     renderLevels();
   } catch (err) {
-    $("levelsBody").innerHTML =
-      `<tr><td colspan="9" class="empty">Ошибка: ${esc(err.message)}</td></tr>`;
+    for (const id of Object.values(LEVELS_BODIES)) {
+      $(id).innerHTML =
+        `<tr><td colspan="9" class="empty">Ошибка: ${esc(err.message)}</td></tr>`;
+    }
   }
 }
 
 function renderLevels() {
-  const screener = levelsScreener();
-  const signals = (levelsLastData.signals || [])
-    .filter((s) => s.screener === screener)
-    .sort((a, b) => new Date(b.found_at || 0) - new Date(a.found_at || 0));
-  const rows = signals.map((s) => {
-    const pinBtn = s.pinned
-      ? `<button class="levels-pin" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" data-pinned="1" title="Открепить">★</button>`
-      : `<button class="levels-pin" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" data-pinned="0" title="Закрепить">☆</button>`;
-    const delBtn = `<button class="levels-del" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" title="Удалить">✕</button>`;
-    const score = s.score !== null && s.score !== undefined ? s.score.toFixed(1) : "—";
-    return `<tr>
-      <td class="sym" data-symbol="${esc(s.symbol)}" title="Открыть в Tiger Trade">${esc(s.symbol)}</td>
-      <td><span class="badge ${s.side || "NEUTRAL"}">${esc(s.side || "NEUTRAL")}</span></td>
-      <td>${fmtPrice(s.price)}</td>
-      <td>${esc(s.label || s.title || "")}</td>
-      <td>${score}</td>
-      <td>${pinBtn}</td>
-      <td class="time">${fmtClock(s.found_at)}</td>
-      <td class="muted" style="font-size:11px; max-width:260px; overflow:hidden; text-overflow:ellipsis;" title="${esc(detailText(s.detail))}">${esc(detailText(s.detail))}</td>
-      <td>${delBtn}</td>
-    </tr>`;
-  }).join("");
-  $("levelsBody").innerHTML =
-    rows || `<tr><td colspan="9" class="empty">Сигналов нет</td></tr>`;
-  $("levelsBody").querySelectorAll(".levels-pin").forEach((btn) => {
-    btn.addEventListener("click", () =>
-      toggleLevelsPin(btn.dataset.screener, btn.dataset.symbol, btn.dataset.pinned === "1"));
-  });
-  $("levelsBody").querySelectorAll(".levels-del").forEach((btn) => {
-    btn.addEventListener("click", () =>
-      deleteLevelsSignal(btn.dataset.screener, btn.dataset.symbol));
-  });
+  for (const [screener, bodyId] of Object.entries(LEVELS_BODIES)) {
+    const signals = (levelsLastData.signals || [])
+      .filter((s) => s.screener === screener)
+      .filter((s) => !pinnedOnly[screener] || s.pinned)
+      .sort((a, b) => new Date(b.found_at || 0) - new Date(a.found_at || 0));
+    const rows = signals.map((s) => {
+      const pinBtn = s.pinned
+        ? `<button class="levels-pin" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" data-pinned="1" title="Открепить">★</button>`
+        : `<button class="levels-pin" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" data-pinned="0" title="Закрепить">☆</button>`;
+      const delBtn = `<button class="levels-del" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" title="Удалить">✕</button>`;
+      const score = s.score !== null && s.score !== undefined ? s.score.toFixed(1) : "—";
+      return `<tr>
+        <td class="sym" data-symbol="${esc(s.symbol)}" title="Открыть в Tiger Trade">${esc(s.symbol)}</td>
+        <td><span class="badge ${s.side || "NEUTRAL"}">${esc(s.side || "NEUTRAL")}</span></td>
+        <td>${fmtPrice(s.price)}</td>
+        <td>${esc(s.label || s.title || "")}</td>
+        <td>${score}</td>
+        <td>${pinBtn}</td>
+        <td class="time">${fmtClock(s.found_at)}</td>
+        <td class="muted" style="font-size:11px; max-width:260px; overflow:hidden; text-overflow:ellipsis;" title="${esc(detailText(s.detail))}">${esc(detailText(s.detail))}</td>
+        <td>${delBtn}</td>
+      </tr>`;
+    }).join("");
+    const body = $(bodyId);
+    body.innerHTML =
+      rows || `<tr><td colspan="9" class="empty">Сигналов нет</td></tr>`;
+    body.querySelectorAll(".levels-pin").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        toggleLevelsPin(btn.dataset.screener, btn.dataset.symbol, btn.dataset.pinned === "1"));
+    });
+    body.querySelectorAll(".levels-del").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        deleteLevelsSignal(btn.dataset.screener, btn.dataset.symbol));
+    });
+  }
 }
 
 async function toggleLevelsPin(screener, symbol, pinned) {
@@ -3301,25 +3462,6 @@ async function deleteLevelsSignal(screener, symbol) {
   }
 }
 
-async function scanLevelsNow() {
-  const name = levelsScreener();
-  const btn = $("levelsScan");
-  btn.disabled = true;
-  $("levelsScanNote").textContent = "скан запущен…";
-  try {
-    const res = await fetch("/api/scan/" + name, { method: "POST" });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    toast(name === "streak" ? "Скан серий запущен" : "Скан хая/лоя запущен");
-    setTimeout(loadLevels, 1500);
-    setTimeout(loadLevels, 6000);
-  } catch (err) {
-    toast("Не удалось запустить скан: " + err.message, true);
-  } finally {
-    btn.disabled = false;
-    $("levelsScanNote").textContent = "";
-  }
-}
-
 async function toggleAutoTrade() {
   const wanted = $("autoTrade").checked;
   try {
@@ -3338,64 +3480,25 @@ async function toggleAutoTrade() {
   }
 }
 
-async function loadScanMode() {
-  try {
-    const res = await fetch("/api/scan-mode", { cache: "no-store" });
-    const data = await res.json();
-    $("scanMode").value = data.mode || "manual";
-    $("scanInterval").value = String(data.interval_sec || 600);
-    $("scanModeNote").textContent = data.mode === "auto"
-      ? "фоновый скан каждые " + (data.interval_sec === 3600 ? "1 час" : (data.interval_sec / 60) + " мин")
-      : "только по кнопке";
-  } catch (err) {
-    // режим скана не критичен для показа сигналов
-  }
-}
-
-async function saveScanMode() {
-  const body = {
-    mode: $("scanMode").value,
-    interval_sec: Number($("scanInterval").value),
-  };
-  try {
-    const res = await fetch("/api/scan-mode", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
-    toast(data.mode === "auto" ? "Автоскан POC включён" : "Автоскан POC выключен");
-  } catch (err) {
-    toast("Не удалось сохранить режим скана: " + err.message, true);
-  }
-  loadScanMode();
-}
-
-$("pocRefresh").addEventListener("click", loadPocSignals);
-$("pocClear").addEventListener("click", clearPocSignals);
-$("trendClear").addEventListener("click", clearTrendSignals);
 $("autoTrade").addEventListener("change", toggleAutoTrade);
-$("pocScanNow").addEventListener("click", () => {
-  post("/api/scan/yrovni");
-  toast("Скан POC запущен — результат появится на вкладке сигналов");
-});
-$("scanMode").addEventListener("change", saveScanMode);
-$("scanInterval").addEventListener("change", saveScanMode);
 
 schedule();
+buildAutoControls();
 load();
 loadSettings();
-loadImpulseSettings();
+loadImpulseTabSettings();
 loadRobotStatus();
 loadPositions();
 loadPocSignals();
 loadTrendSignals();
-loadScanMode();
+loadLevels();
+loadAutoScans();
 setInterval(loadPositions, 10000);
 setInterval(() => {
   if ($("contentPoc").classList.contains("active")) loadPocSignals();
-  if ($("contentTrendSignals").classList.contains("active")) loadTrendSignals();
+  if ($("contentTrend").classList.contains("active")) loadTrendSignals();
+  if ($("contentExtremes").classList.contains("active") ||
+      $("contentStreak").classList.contains("active")) loadLevels();
   if ($("contentHold").classList.contains("active")) loadHoldStatus();
 }, 10000);
 setInterval(() => {
