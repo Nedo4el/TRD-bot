@@ -236,3 +236,21 @@ uv run pytest
   `dashboard/impulse_mode.py`, API `/api/impulse-mode`, петля
   `Scheduler._impulse_auto_loop` (интервалы 60/600/1800/3600 с).
 - Проверки на момент записи: `pytest` 636 passed, `ruff` по изменённым файлам чисто.
+
+## Дашборд — POC-сигналы и сортировка (запомнить, с 2026-12-10)
+
+- Вкладка «POC-сигналы»: сверху таблица **«POC-уровни у цены»**
+  (`/api/poc-levels`, `dashboard/poc_levels.py` — ближайший подтверждённый
+  кластер по каждой монете), снизу — сигналы бота из
+  `data/dashboard/poc_signals.json`.
+- Собственный скан дашборда `scan_poc` почти всегда даёт **0 сигналов** и это
+  не баг: бот `bot_screener_yrovni` работает по той же
+  `data/poc_history.sqlite` и держит `zone_state` (`in_zone`), плюс фильтры
+  `ZONE_PCT=0.15`, `ZONE_FRESH_HOURS`, `TOUCH_LOOKBACK_HOURS=48` отсекают
+  «свежие» входы. Реальные сигналы приходят от бота.
+- Сортировка «ближний → дальний» там, где есть `detail.distance_pct`:
+  «Круглые числа» (по умолчанию), «У хая/лоя», POC-уровни, POC-сигналы.
+- Настройки каждой вкладки скринера: `dashboard/screener_settings.py`
+  + `/api/screener-settings/{name}`; пишут только нужные ключи `.env`,
+  комментарии сохраняются.
+- Проверки на момент записи: `pytest` 664 passed, JS/HTML сбалансированы.
