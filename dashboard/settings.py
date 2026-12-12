@@ -122,6 +122,7 @@ class ImpulseSettings:
     timeframe: str = "1"
     window_sec: int = 60
     impulse_type: str = "price"
+    fresh_candles: int = 3
     enabled: bool = True
     notify_popup: bool = True
 
@@ -159,6 +160,8 @@ class ImpulseSettings:
         impulse_type = str(raw.get("impulse_type", defaults.impulse_type))
         if impulse_type not in ("price", "candle"):
             impulse_type = defaults.impulse_type
+        fresh_candles = int(raw.get("fresh_candles", defaults.fresh_candles))
+        fresh_candles = max(1, min(3, fresh_candles))
         enabled = bool(raw.get("enabled", defaults.enabled))
         notify_popup = bool(raw.get("notify_popup", defaults.notify_popup))
         return cls(
@@ -167,6 +170,7 @@ class ImpulseSettings:
             timeframe=timeframe,
             window_sec=window_sec,
             impulse_type=impulse_type,
+            fresh_candles=fresh_candles,
             enabled=enabled,
             notify_popup=notify_popup,
         )

@@ -210,6 +210,34 @@
   }
     .toast.show { opacity: 1; transform: none; }
     .toast.err { border-color: var(--red); color: #ffd7db; }
+    /* Всплывающее окно нового импульса: видно с любой вкладки. */
+    .impulse-alert {
+      position: fixed; right: 20px; bottom: 76px; z-index: 60;
+      width: 300px; max-width: calc(100vw - 40px);
+      background: #141c2c; border: 1px solid var(--accent);
+      border-radius: 12px; padding: 12px 14px;
+      box-shadow: 0 14px 44px rgba(0, 0, 0, .55);
+      display: none;
+    }
+    .impulse-alert.show { display: block; animation: iaIn .25s ease; }
+    @keyframes iaIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: none; }
+    }
+    .impulse-alert .ia-head { display: flex; align-items: center; gap: 8px; }
+    .impulse-alert .ia-sym {
+      font-weight: 800; font-size: 15px; cursor: pointer; text-decoration: underline;
+    }
+    .impulse-alert .ia-pct { margin-left: auto; font-weight: 800; font-size: 18px; }
+    .impulse-alert .ia-pct.up { color: var(--green); }
+    .impulse-alert .ia-pct.dn { color: var(--red); }
+    .impulse-alert .ia-close {
+      background: transparent; border: none; color: var(--muted);
+      font-size: 20px; line-height: 1; padding: 0 2px; cursor: pointer;
+    }
+    .impulse-alert .ia-sub { margin: 8px 0 10px; color: var(--muted); font-size: 12px; }
+    .impulse-alert .ia-actions { display: flex; gap: 8px; }
+    .impulse-alert .ia-actions button { flex: 1; }
     .panel-toggle {
       background: transparent; color: var(--muted);
       border: 1px solid var(--border); border-radius: 999px;
@@ -652,6 +680,14 @@
           </select>
         </div>
         <div class="sp-field">
+          <label>Свежесть (последних свечей)</label>
+          <select id="impTabFresh">
+            <option value="1">1 свеча</option>
+            <option value="2">2 свечи</option>
+            <option value="3" selected>3 свечи</option>
+          </select>
+        </div>
+        <div class="sp-field">
           <label>Тип импульса</label>
           <select id="impTabType">
             <option value="price" selected>Цена за окно</option>
@@ -714,8 +750,9 @@
       </table>
     </div>
     <div class="muted" style="margin-top: 6px; font-size: 12px;">
-      Скринер ищет монеты с резким движением цены за выбранное окно.
-      Клик по строке открывает карточку импульса.
+      Скринер ищет монеты с резким движением цены за выбранное окно и держит
+      только свежие импульсы (последние 1–3 свечи / 3 минуты).
+      Клик по монете открывает Tiger Trade, по строке — карточку импульса.
     </div>
   </div>
 
@@ -1251,8 +1288,23 @@
       <div><span class="k">Найдено (МСК)</span><span id="impFound">—</span></div>
     </div>
     <div class="close-row">
+      <button class="primary" id="impTiger" title="Открыть монету в Tiger Trade">Tiger Trade</button>
       <button id="impClose">Закрыть</button>
     </div>
+  </div>
+</div>
+
+<div class="impulse-alert" id="impulseAlert">
+  <div class="ia-head">
+    <span class="badge LONG" id="iaSide">LONG</span>
+    <span class="ia-sym" id="iaSym" data-symbol="" title="Открыть в Tiger Trade">—</span>
+    <span class="ia-pct up" id="iaPct">—</span>
+    <button class="ia-close" id="iaClose" title="Закрыть">×</button>
+  </div>
+  <div class="ia-sub" id="iaSub">Новый импульс</div>
+  <div class="ia-actions">
+    <button class="primary" id="iaTiger">Tiger Trade</button>
+    <button id="iaCard">Карточка</button>
   </div>
 </div>
 
@@ -1326,6 +1378,7 @@ const LABELS = {
   max_bar_range_pct: "макс. бар %", poc: "POC", extreme: "хай/лой",
   kind: "тип", period: "окно",
   last_spike: "спайк",
+  age_sec: "возраст, с",
   change_24h_pct: "Δ24ч %", volume_trend_pct: "объём %"
 };
 
@@ -1408,6 +1461,7 @@ function fmtArray(items) {
 function detailText(detail) {
   const parts = [];
   for (const [key, value] of Object.entries(detail || {})) {
+    if (key === "impulse_ms") continue; // служебное поле для проверки свежести
     if (value === null || value === undefined || value === "") continue;
     if (Array.isArray(value)) {
       if (value.length) parts.push(fmtArray(value));
@@ -1641,13 +1695,19 @@ async function load() {
     const res = await fetch("/api/signals", { cache: "no-store" });
     if (!res.ok) throw new Error("HTTP " + res.status);
     state = await res.json();
-    if (!primed) {
+    // Старые импульсы (старше 3 минут) не показываем — нас интересует только
+    // движение, которое идёт сейчас. Закреплённые оставляем для истории.
+    const nowMs = Date.now();
+    state.signals = (state.signals || []).filter((s) => isFreshImpulse(s, nowMs));
+    const firstLoad = !primed;
+    if (firstLoad) {
       state.signals.forEach((s) => seen.add(`${s.screener}:${s.symbol}`));
       lastSeenAt = new Date().toISOString();
       primed = true;
     }
     render();
     updateNewSignalsBtn();
+    if (!firstLoad) maybeNotifyImpulse();
   } catch (err) {
     $("liveDot").className = "dot off";
     $("updated").textContent = "нет связи с сервером";
@@ -1778,11 +1838,14 @@ let impulseSettings = {
   timeframe: "1",
   window_sec: 60,
   impulse_type: "price",
+  fresh_candles: 3,
   enabled: true,
   notify_popup: true,
 };
+let impulseCurrentSignal = null;
 
 function openImpulseModal(signal) {
+  impulseCurrentSignal = signal;
   const d = signal.detail || {};
   const movePct = Number(d.move_pct ?? 0);
   const side = signal.side || "NEUTRAL";
@@ -1791,6 +1854,9 @@ function openImpulseModal(signal) {
   badge.textContent = side;
   $("impSym").textContent = signal.symbol;
   $("impSym2").textContent = signal.symbol;
+  $("impSym2").dataset.symbol = signal.symbol;
+  $("impSym2").title = "Открыть " + signal.symbol + " в Tiger Trade";
+  $("impSym2").style.cursor = "pointer";
   const pctEl = $("impPct");
   pctEl.textContent = (movePct > 0 ? "+" : "") + movePct.toFixed(2) + "%";
   pctEl.className = "imp-pct " + (side === "SHORT" ? "dn" : "up");
@@ -1811,6 +1877,76 @@ function closeImpulseModal() {
   $("impulseModal").classList.remove("show");
 }
 
+// ==================== Всплывающее окно нового импульса ====================
+// Импульсы живут 3 минуты (последние 1–3 свечи): старые не показываем.
+const IMPULSE_MAX_AGE_MS = 3 * 60 * 1000;
+const IMPULSE_POPUP_COOLDOWN_MS = 3 * 60 * 1000;
+let impulseNotifyAt = new Map();
+let impulseNotified = new Set();
+let impulseAlertSignal = null;
+let impulseAlertTimer = null;
+
+function impulseStartedMs(s) {
+  const fromDetail = Number((s.detail || {}).impulse_ms);
+  if (Number.isFinite(fromDetail) && fromDetail > 0) return fromDetail;
+  return new Date(s.found_at).getTime();
+}
+
+function isFreshImpulse(s, nowMs) {
+  if (s.screener !== "impulse" || s.pinned) return true;
+  const started = impulseStartedMs(s);
+  if (Number.isNaN(started)) return false;
+  return (nowMs ?? Date.now()) - started <= IMPULSE_MAX_AGE_MS;
+}
+
+function hideImpulseAlert() {
+  $("impulseAlert").classList.remove("show");
+  impulseAlertSignal = null;
+  clearTimeout(impulseAlertTimer);
+}
+
+function showImpulseAlert(signal, total) {
+  const d = signal.detail || {};
+  const side = signal.side || "NEUTRAL";
+  const move = Number(d.move_pct ?? 0);
+  const sideEl = $("iaSide");
+  sideEl.className = "badge " + esc(side);
+  sideEl.textContent = side;
+  $("iaSym").textContent = signal.symbol;
+  $("iaSym").dataset.symbol = signal.symbol;
+  const pctEl = $("iaPct");
+  pctEl.textContent = (side === "SHORT" ? "−" : "+") + move.toFixed(2) + "%";
+  pctEl.className = "ia-pct " + (side === "SHORT" ? "dn" : "up");
+  const extra = total > 1 ? ` · ещё ${total - 1}` : "";
+  $("iaSub").textContent = `Новый импульс${extra} · ${fmtClock(signal.found_at)}`;
+  impulseAlertSignal = signal;
+  $("impulseAlert").classList.add("show");
+  clearTimeout(impulseAlertTimer);
+  impulseAlertTimer = setTimeout(hideImpulseAlert, 60000);
+}
+
+function maybeNotifyImpulse() {
+  if (impulseSettings.notify_popup === false) return;
+  const now = Date.now();
+  const fresh = state.signals.filter(
+    (s) => s.screener === "impulse" && !s.pinned && isFreshImpulse(s, now)
+  );
+  const newOnes = fresh.filter((s) => {
+    const key = `${s.symbol}:${impulseStartedMs(s)}`;
+    if (impulseNotified.has(key)) return false;
+    return now - (impulseNotifyAt.get(s.symbol) || 0) >= IMPULSE_POPUP_COOLDOWN_MS;
+  });
+  if (!newOnes.length) return;
+  newOnes.sort(
+    (a, b) => Number(b.detail?.move_pct || 0) - Number(a.detail?.move_pct || 0)
+  );
+  for (const s of newOnes) {
+    impulseNotified.add(`${s.symbol}:${impulseStartedMs(s)}`);
+    impulseNotifyAt.set(s.symbol, now);
+  }
+  showImpulseAlert(newOnes[0], newOnes.length);
+}
+
 // Полная панель настроек «Импульс» (вкладка скринера).
 async function loadImpulseTabSettings() {
   try {
@@ -1822,6 +1958,7 @@ async function loadImpulseTabSettings() {
     $("impTabNotify").checked = s.notify_popup !== false;
     $("impTabMinPct").value = s.min_move_pct ?? 4;
     $("impTabWindow").value = s.window_sec ?? 60;
+    $("impTabFresh").value = String(s.fresh_candles ?? 3);
     $("impTabType").value = s.impulse_type ?? "price";
     $("impTabTimeframe").value = s.timeframe || "1";
   } catch { /* ignore */ }
@@ -1838,6 +1975,7 @@ async function applyImpulseTabSettings() {
     confirmation_candles: 0,
     timeframe: $("impTabTimeframe").value,
     window_sec: parseInt($("impTabWindow").value || "60", 10),
+    fresh_candles: parseInt($("impTabFresh").value || "3", 10),
     impulse_type: $("impTabType").value,
   };
   try {
@@ -1864,6 +2002,7 @@ function resetImpulseTabSettings() {
   $("impTabNotify").checked = true;
   $("impTabMinPct").value = 4;
   $("impTabWindow").value = 60;
+  $("impTabFresh").value = "3";
   $("impTabType").value = "price";
   $("impTabTimeframe").value = "1";
 }
@@ -2340,6 +2479,9 @@ document.addEventListener("click", (e) => {
     if (btn.dataset.settings) { toggleSettingsPanel(btn.dataset.settings); return; }
     return;
   }
+  // Клик по монете открывает Tiger Trade из любой вкладки и из карточки.
+  const cell = e.target.closest("[data-symbol]");
+  if (cell) { openTiger(cell.dataset.symbol); return; }
   const row = e.target.closest("tr[data-combo]");
   if (row && row.dataset.combo === "impulse") {
     const sig = state.signals.find(
@@ -2347,15 +2489,26 @@ document.addEventListener("click", (e) => {
     );
     if (sig) { openImpulseModal(sig); return; }
   }
-  const cell = e.target.closest("[data-symbol]");
-  if (cell) openTiger(cell.dataset.symbol);
 });
 $("interval").addEventListener("change", schedule);
 $("spApply").addEventListener("click", applySettings);
 $("spReset").addEventListener("click", resetSettings);
 $("impClose").addEventListener("click", closeImpulseModal);
+$("impTiger").addEventListener("click", () => {
+  if (impulseCurrentSignal) openTiger(impulseCurrentSignal.symbol);
+});
 $("impulseModal").addEventListener("click", (e) => {
   if (e.target === $("impulseModal")) closeImpulseModal();
+});
+$("iaClose").addEventListener("click", hideImpulseAlert);
+$("iaTiger").addEventListener("click", () => {
+  if (impulseAlertSignal) openTiger(impulseAlertSignal.symbol);
+});
+$("iaCard").addEventListener("click", () => {
+  if (impulseAlertSignal) {
+    openImpulseModal(impulseAlertSignal);
+    hideImpulseAlert();
+  }
 });
 $("newSignalsBtn").addEventListener("click", openRobotModal);
 $("robotClose").addEventListener("click", closeRobotModal);

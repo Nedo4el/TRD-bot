@@ -127,6 +127,7 @@ async def scan_impulse(spec: ScreenerSpec) -> list[Signal]:
         window_sec=dash.window_sec,
         impulse_type=dash.impulse_type,
         max_price=env.number("MAX_PRICE", 0.0),
+        fresh_candles=dash.fresh_candles,
     )
     timeframe = dash.timeframe or env.string("TIMEFRAME", "1")
     lookback = env.integer("LOOKBACK_BARS", 100)
@@ -161,6 +162,8 @@ async def scan_impulse(spec: ScreenerSpec) -> list[Signal]:
                     "timeframe": timeframe,
                     "window_sec": result.window_sec,
                     "impulse_type": cfg.impulse_type,
+                    "impulse_ms": result.open_time_ms,
+                    "age_sec": max(0, int(time.time() - result.open_time_ms / 1000)),
                 },
             )
         ]

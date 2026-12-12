@@ -21,6 +21,10 @@ from core.logger import get_logger
 logger = get_logger(__name__)
 
 
+# Нас интересуют только свежие импульсы: движение в последних 1–3 свечах.
+MAX_FRESH_CANDLES = 3
+
+
 @dataclass
 class ImpulseConfig:
     min_move_pct: float = 4.0
@@ -28,6 +32,7 @@ class ImpulseConfig:
     window_sec: int = 60
     impulse_type: str = "price"
     max_price: float = 0.0
+    fresh_candles: int = MAX_FRESH_CANDLES
 
 
 @dataclass
@@ -41,6 +46,8 @@ class ImpulseSignal:
     turnover_24h: float = 0.0
     signal_time: str = ""
     window_sec: int = 60
+    # Начало свечи, в которой найден импульс (мс, UTC) — для проверки свежести.
+    open_time_ms: int = 0
 
 
 def analyze_symbol(
@@ -53,6 +60,9 @@ def analyze_symbol(
 ) -> ImpulseSignal | None:
     if cfg is None:
         cfg = ImpulseConfig()
+
+    # Bybit отдаёт свечи от новых к старым, остальные расчёты — от старых к новым.
+    candles = sorted(candles, key=lambda candle: int(candle["open_time"]))
 
     if cfg.impulse_type == "price":
         return _analyze_price_window(symbol, timeframe, candles, cfg, turnover_24h)
@@ -70,20 +80,25 @@ def _analyze_price_window(
     if len(candles) < 2:
         return None
 
-    now_ms = candles[-1]["open_time"]
-    window_ms = cfg.window_sec * 1000
-    cutoff_ms = now_ms - window_ms
+    last_idx = len(candles) - 1
+    now_ms = int(candles[-1]["open_time"])
+    cutoff_ms = now_ms - cfg.window_sec * 1000
 
-    # Находим самую старую свечу, которая ещё попадает в окно
-    base_price: float | None = None
-    for i in range(len(candles) - 1, -1, -1):
-        if candles[i]["open_time"] <= cutoff_ms:
-            base_price = float(candles[i]["close"])
+    # Находим самую старую свечу, которая ещё попадает в окно.
+    base_idx = 0
+    for i in range(last_idx, -1, -1):
+        if int(candles[i]["open_time"]) <= cutoff_ms:
+            base_idx = i
             break
 
-    if base_price is None or base_price <= 0:
-        # Окно не покрывается историей — берём первую доступную свечу
-        base_price = float(candles[0]["close"])
+    # Но окно не должно уходить в прошлое дальше last N свечей:
+    # импульс, начавшийся 2–3 свечи назад, ещё свежий, а старее — уже нет.
+    fresh = max(1, min(MAX_FRESH_CANDLES, int(cfg.fresh_candles)))
+    base_idx = max(base_idx, last_idx - fresh)
+
+    base_price = float(candles[base_idx]["close"])
+    if base_price <= 0:
+        return None
 
     current_price = float(candles[-1]["close"])
     if current_price <= 0:
@@ -107,6 +122,7 @@ def _analyze_price_window(
         turnover_24h=turnover_24h,
         signal_time=datetime.now(MSK).strftime("%H:%M:%S"),
         window_sec=cfg.window_sec,
+        open_time_ms=now_ms,
     )
 
 
@@ -124,7 +140,11 @@ def _analyze_candle_body(
 
     search_end = len(candles) - cfg.confirmation_candles
 
-    for i in range(search_end - 1, 0, -1):
+    # Только последние N свечей: старые импульсы (2–3+ минуты назад) не нужны.
+    fresh = max(1, min(MAX_FRESH_CANDLES, int(cfg.fresh_candles)))
+    start = max(1, search_end - fresh)
+
+    for i in range(search_end - 1, start - 1, -1):
         c = candles[i]
         op = float(c["open"])
         cl = float(c["close"])
@@ -155,6 +175,7 @@ def _analyze_candle_body(
             confirmed=True,
             turnover_24h=turnover_24h,
             signal_time=datetime.now(MSK).strftime("%H:%M:%S"),
+            open_time_ms=int(c["open_time"]),
         )
 
     return None
