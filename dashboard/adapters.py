@@ -685,6 +685,9 @@ async def scan_all_coins(spec: ScreenerSpec) -> list[Signal]:
 
             async def one(item: dict) -> None:
                 candles = await fetcher.get_klines(item["symbol"], tf, kline_limit)
+                # Bybit отдаёт свечи от новых к старым, ATR и объём считаем
+                # в хронологическом порядке.
+                candles.sort(key=lambda candle: candle["open_time"])
                 if len(candles) >= atr_period + 1:
                     highs = [float(c["high"]) for c in candles]
                     lows = [float(c["low"]) for c in candles]
