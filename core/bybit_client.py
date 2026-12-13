@@ -413,6 +413,54 @@ class BybitClient:
             raise ValueError(f"Тикер {symbol} не найден")
         return float(tickers[0]["lastPrice"])
 
+    async def get_ticker(self, symbol: str) -> dict[str, Any]:
+        """Сырой тикер инструмента: lastPrice, bid1/ask1, volume24h, turnover24h.
+
+        Нужен скальперу: спред из bid/ask и ликвидность из turnover24h
+        одним REST-запросом (get_price отдаёт только цену).
+        """
+        resp = await self._call(
+            "get_tickers", category=self.config.category, symbol=symbol
+        )
+        rows = resp["result"].get("list", [])
+        if not rows:
+            raise ValueError(f"Тикер {symbol} не найден")
+        return cast(dict[str, Any], rows[0])
+
+    async def set_leverage(self, symbol: str, leverage: float) -> dict[str, Any]:
+        """Выставить плечо по инструменту (one-way: buy = sell)."""
+        value = _fmt_num(leverage)
+        return cast(
+            dict[str, Any],
+            await self._call(
+                "set_leverage",
+                category=self.config.category,
+                symbol=symbol,
+                buyLeverage=value,
+                sellLeverage=value,
+            ),
+        )
+
+    async def switch_margin_mode(
+        self,
+        symbol: str,
+        mode: str,
+        leverage: float,
+    ) -> dict[str, Any]:
+        """Переключить маржу инструмента: ``isolated`` или ``cross``."""
+        value = _fmt_num(leverage)
+        return cast(
+            dict[str, Any],
+            await self._call(
+                "switch_margin_mode",
+                category=self.config.category,
+                symbol=symbol,
+                tradeMode=1 if mode == "isolated" else 0,
+                buyLeverage=value,
+                sellLeverage=value,
+            ),
+        )
+
     async def get_klines(
         self,
         symbol: str,
