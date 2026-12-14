@@ -16,7 +16,10 @@ from core.config import load_bot_env
 
 BOT_DIR = Path(__file__).resolve().parent
 
-DEFAULT_SYMBOLS = ["SOLUSDT", "AVAXUSDT", "DOGEUSDT", "LINKUSDT", "MATICUSDT"]
+DEFAULT_SYMBOLS = ["SOLUSDT", "AVAXUSDT", "DOGEUSDT", "LINKUSDT", "POLUSDT"]
+
+# Делистинг/переименование на Bybit: старый тикер → актуальный.
+SYMBOL_ALIASES = {"MATICUSDT": "POLUSDT"}
 
 
 def _env_float(name: str, default: float) -> float:
@@ -118,6 +121,21 @@ class Fast01Config(BaseModel):
     trail_activate_pct: float = Field(
         default_factory=lambda: _env_float("TRAIL_ACTIVATE_PCT", 0.005)
     )
+    # Частичное закрытие на PARTIAL_TAKE_PCT, остаток — трейлингом
+    partial_take: bool = Field(default_factory=lambda: _env_bool("PARTIAL_TAKE", True))
+    partial_take_pct: float = Field(
+        default_factory=lambda: _env_float("PARTIAL_TAKE_PCT", 0.005)
+    )
+    partial_close_frac: float = Field(
+        default_factory=lambda: _env_float("PARTIAL_CLOSE_FRAC", 0.5)
+    )
+    # Издержки: taker-фи (0.055%) и проскальзывание market-ордера
+    taker_fee_pct: float = Field(
+        default_factory=lambda: _env_float("TAKER_FEE_PCT", 0.00055)
+    )
+    slippage_pct: float = Field(
+        default_factory=lambda: _env_float("SLIPPAGE_PCT", 0.0002)
+    )
 
     # --- Ограничения ---
     max_concurrent: int = Field(default_factory=lambda: _env_int("MAX_CONCURRENT", 1))
@@ -125,12 +143,23 @@ class Fast01Config(BaseModel):
     max_trades_per_day: int = Field(
         default_factory=lambda: _env_int("MAX_TRADES_PER_DAY", 50)
     )
-    daily_loss_limit: float = Field(
-        default_factory=lambda: _env_float("DAILY_LOSS_LIMIT", 3.0)
+    # Дневной стоп-кран: доля от equity (0.10 = 10% депо)
+    daily_loss_pct: float = Field(
+        default_factory=lambda: _env_float("DAILY_LOSS_PCT", 0.10)
     )
     max_drawdown_pct: float = Field(
         default_factory=lambda: _env_float("MAX_DRAWDOWN_PCT", 0.05)
     )
+
+    # --- Фандинг и данные ---
+    funding_aware: bool = Field(
+        default_factory=lambda: _env_bool("FUNDING_AWARE", True)
+    )
+    funding_window_sec: float = Field(
+        default_factory=lambda: _env_float("FUNDING_WINDOW_SEC", 60.0)
+    )
+    ws_enabled: bool = Field(default_factory=lambda: _env_bool("WS_ENABLED", True))
+    ws_stale_sec: float = Field(default_factory=lambda: _env_float("WS_STALE_SEC", 3.0))
 
     # --- Инфраструктура ---
     poll_sec: float = Field(default_factory=lambda: _env_float("POLL_SEC", 5.0))
@@ -177,8 +206,11 @@ class Fast01Config(BaseModel):
         "take_pct",
         "trail_pct",
         "trail_activate_pct",
+        "partial_take_pct",
+        "partial_close_frac",
         "max_spread_pct",
         "max_drawdown_pct",
+        "daily_loss_pct",
     )
     @classmethod
     def _fraction_range(cls, v: float) -> float:
@@ -193,14 +225,14 @@ class Fast01Config(BaseModel):
             raise ValueError("ATR-порог не может быть < 0")
         return v
 
-    @field_validator("poll_sec", "cooldown_sec")
+    @field_validator("poll_sec", "cooldown_sec", "funding_window_sec", "ws_stale_sec")
     @classmethod
     def _seconds_positive(cls, v: float) -> float:
         if v <= 0:
             raise ValueError("секунды должны быть > 0")
         return v
 
-    @field_validator("daily_loss_limit", "risk_per_trade")
+    @field_validator("risk_per_trade", "taker_fee_pct", "slippage_pct")
     @classmethod
     def _money_non_negative(cls, v: float) -> float:
         if v < 0:

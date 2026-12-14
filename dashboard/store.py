@@ -114,9 +114,7 @@ class SignalStore:
                 unique[signal.symbol] = signal
         # Закреплённые сигналы остаются избранными и после нового скана.
         pinned_symbols = {
-            signal.symbol
-            for signal in self._signals.get(name, [])
-            if signal.pinned
+            signal.symbol for signal in self._signals.get(name, []) if signal.pinned
         }
         if pinned_symbols:
             for symbol, signal in unique.items():
@@ -203,7 +201,9 @@ class SignalStore:
         if status := self._status.get(name):
             status.count = len(self._signals[name])
         self._persist()
-        logger.info("Сигналы %s очищены: %s (keep_pinned=%s)", name, cleared, keep_pinned)
+        logger.info(
+            "Сигналы %s очищены: %s (keep_pinned=%s)", name, cleared, keep_pinned
+        )
         return cleared
 
     def pin_signal(self, screener: str, symbol: str, pinned: bool) -> bool:

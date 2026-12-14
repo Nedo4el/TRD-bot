@@ -29,6 +29,7 @@ from dashboard.auto_scan import (
     AutoScanSettings,
 )
 from dashboard.config import ALL_SCREENERS, DashboardConfig
+from dashboard.fast01 import dashboard_payload as fast01_payload
 from dashboard.health import build_robot_health
 from dashboard.hold_status import build_hold_status
 from dashboard.impulse_mode import ImpulseModeSettings
@@ -414,7 +415,9 @@ async def api_impulse_mode_post(request: Request) -> JSONResponse:
         )
     settings = ImpulseModeSettings.from_dict(body)
     settings.save()
-    logger.info("Импульс автоскан: %s, интервал %d с", settings.mode, settings.interval_sec)
+    logger.info(
+        "Импульс автоскан: %s, интервал %d с", settings.mode, settings.interval_sec
+    )
     return JSONResponse({"ok": True, **settings.to_dict()}, headers=_NO_CACHE)
 
 
@@ -443,9 +446,7 @@ async def api_auto_scan_post(request: Request) -> JSONResponse:
         )
     screener = str(body.get("screener", "")).strip()
     if screener not in ALL_SCREENERS:
-        return JSONResponse(
-            {"ok": False, "error": "unknown screener"}, status_code=404
-        )
+        return JSONResponse({"ok": False, "error": "unknown screener"}, status_code=404)
     if "mode" not in body and "enabled" in body:
         body = {**body, "mode": "auto" if body["enabled"] else "manual"}
     settings = AutoScanSettings.from_dict(body)
@@ -454,9 +455,7 @@ async def api_auto_scan_post(request: Request) -> JSONResponse:
     config.save()
     # Держим прежние файлы синхронными: их читают отдельные фоновые петли.
     if screener == AUTO_SCREENER:
-        ScanModeSettings(
-            mode=settings.mode, interval_sec=settings.interval_sec
-        ).save()
+        ScanModeSettings(mode=settings.mode, interval_sec=settings.interval_sec).save()
     elif screener == "impulse":
         ImpulseModeSettings(
             mode=settings.mode, interval_sec=settings.interval_sec
@@ -516,6 +515,11 @@ async def api_screener_settings_post(request: Request) -> JSONResponse:
         {"ok": True, "screener": name, "saved": saved},
         headers=_NO_CACHE,
     )
+
+
+async def api_fast01(request: Request) -> JSONResponse:
+    """Сводка Fast01: сделки, winrate, серии и открытая позиция."""
+    return JSONResponse(fast01_payload(), headers=_NO_CACHE)
 
 
 async def api_scan_all(request: Request) -> JSONResponse:
@@ -1057,6 +1061,7 @@ def create_app() -> Starlette:
             api_screener_settings_post,
             methods=["POST"],
         ),
+        Route("/api/fast01", api_fast01),
         Route("/api/scan", api_scan_all, methods=["POST"]),
         Route("/api/scan/{name}", api_scan_one, methods=["POST"]),
         Route("/api/scan/{name}/stop", api_scan_stop, methods=["POST"]),

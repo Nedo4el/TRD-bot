@@ -20,6 +20,7 @@ from core.logger import setup_logging
 from core.notifier import Notifier
 from robot_fast01.bot import ScalperBot
 from robot_fast01.config import Fast01Config, load_config
+from robot_fast01.ws_feed import TickerFeed
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +93,7 @@ async def _amain() -> None:
     bot = ScalperBot(fast, client, notifier=Notifier(_core_config(fast)))
     loop = asyncio.get_running_loop()
     stop_event = asyncio.Event()
+    feed: TickerFeed | None = None
 
     def _signal_handler() -> None:
         logger.info("signal: graceful shutdown")
@@ -107,6 +109,11 @@ async def _amain() -> None:
     runner: asyncio.Task[Any] | None = None
     stopper: asyncio.Task[Any] | None = None
     try:
+        await bot.resolve_symbols()
+        if fast.ws_enabled:
+            feed = TickerFeed(_core_config(fast), fast.symbol_list)
+            feed.start()
+            bot.feed = feed
         await _prepare_exchange(client, fast)
         runner = asyncio.create_task(bot.run())
         stopper = asyncio.create_task(stop_event.wait())
@@ -121,6 +128,8 @@ async def _amain() -> None:
             stopper.cancel()
         if runner is not None and not runner.done():
             await _drain(runner)
+        if feed is not None:
+            feed.stop()
         client.close()
         logger.info("Fast01 stopped")
 

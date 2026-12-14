@@ -98,12 +98,20 @@ def _is_running_win(pid: int) -> bool:
 
 _robots_cache: list[str] | None = None
 
+# Роботы, которые торгуют несколько символов ОДНИМ процессом (SYMBOL_LIST).
+# Их нельзя запускать «процесс на символ»: каждый процесс взял бы весь список.
+MULTI_SYMBOL_ROBOTS = {"robot_fast01"}
+
 
 def get_available_robots() -> list[str]:
     """Список всех robot_* папок (список папок не меняется при старт/стоп)."""
     global _robots_cache
     if _robots_cache is None:
-        _robots_cache = sorted(p.name for p in PROJECT_ROOT.glob("robot_*"))
+        _robots_cache = sorted(
+            p.name
+            for p in PROJECT_ROOT.glob("robot_*")
+            if p.name not in MULTI_SYMBOL_ROBOTS
+        )
     return _robots_cache
 
 
@@ -490,9 +498,7 @@ def set_robot_symbols(robot_name: str, symbols: list[str]) -> tuple[bool, str]:
             )
 
         removed = [sym for sym in old if sym not in normalized]
-        added = [
-            sym for sym in normalized if sym not in running and sym not in pending
-        ]
+        added = [sym for sym in normalized if sym not in running and sym not in pending]
         stopped: list[str] = []
         for symbol in removed:
             if _stop_symbol(robot_name, symbol, procs):

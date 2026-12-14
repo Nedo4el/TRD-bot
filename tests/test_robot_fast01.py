@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 import pytest
 
+from core.bybit_client import BybitClient
 from robot_fast01.bot import ScalperBot
 from robot_fast01.config import Fast01Config
 from robot_fast01.jsonl_log import JsonlLogger
@@ -21,6 +22,7 @@ from robot_fast01.strategy import (
     filter_reason,
     generate_signal,
     make_position,
+    net_pnl_usd,
 )
 
 CFG_KEYS: dict[str, Any] = {
@@ -38,6 +40,11 @@ CFG_KEYS: dict[str, Any] = {
     "take_pct": 0.01,
     "trail_pct": 0.003,
     "trail_activate_pct": 0.005,
+    # в юнит-тестах издержки выключены, чтобы сравнивать чистые числа
+    "taker_fee_pct": 0.0,
+    "slippage_pct": 0.0,
+    "partial_take": False,
+    "daily_loss_pct": 0.10,
 }
 
 
@@ -74,13 +81,18 @@ def _indicators(closes: list[float], **overrides: Any) -> pd.DataFrame:
     return calc_indicators(_df(closes, **overrides), _cfg())
 
 
-def _bot(tmp_path: Path) -> ScalperBot:
+def _bot(tmp_path: Path, client: Any = None, **overrides: Any) -> ScalperBot:
     """Бот в dry-run: ничего не отправляет, файлы в tmp."""
     cfg = _cfg(
         state_file=str(tmp_path / "state.json"),
         jsonl_file=str(tmp_path / "events.jsonl"),
+        **overrides,
     )
-    return ScalperBot(cfg, client=object(), jsonl=JsonlLogger(cfg.jsonl_file))
+    return ScalperBot(
+        cfg,
+        client=cast(BybitClient, client if client is not None else object()),
+        jsonl=JsonlLogger(cfg.jsonl_file),
+    )
 
 
 def _events(tmp_path: Path) -> list[dict[str, Any]]:
@@ -239,3 +251,81 @@ def test_qty_capped_by_leverage() -> None:
         min_notional=0.0,
     )
     assert qty == pytest.approx(3.0)
+
+
+# ==================== дополнительно: издержки и частичный выход ====================
+
+
+def test_net_pnl_includes_fees_and_slippage() -> None:
+    cfg = _cfg(taker_fee_pct=0.00055, slippage_pct=0.0002)
+    position = make_position(cfg, "SOLUSDT", LONG, 100.0, 1.0, 0.0)
+
+    net = net_pnl_usd(position, 101.0, cfg)
+
+    expected = 1.0 - (100.0 + 101.0) * (0.00055 + 0.0002)
+    assert net == pytest.approx(expected)
+    assert net < 0.9  # фи съедают заметную часть тейка
+
+
+def test_partial_close_then_trailing(tmp_path: Path) -> None:
+    bot = _bot(tmp_path, partial_take=True, partial_take_pct=0.005)
+    position = make_position(bot.cfg, "SOLUSDT", LONG, 100.0, 1.0, 0.0)
+    bot._position = position
+
+    action = asyncio.run(bot.manage_position(position, 100.5))
+
+    assert action == "partial"
+    assert position.partial_done is True
+    assert position.qty == pytest.approx(0.5)
+    assert position.realized_usd == pytest.approx(0.25)
+    assert bot.position is position  # позиция ещё открыта
+    assert any(e["event"] == "PARTIAL_CLOSED" for e in _events(tmp_path))
+
+    # остаток закрывается трейлингом
+    asyncio.run(bot.manage_position(position, 100.6))
+    action = asyncio.run(bot.manage_position(position, 100.29))
+    assert action == "trail"
+    assert bot.position is None
+
+
+def test_daily_loss_pct_halts(tmp_path: Path) -> None:
+    bot = _bot(tmp_path)
+    bot._state.day = "2026-12-14"
+    bot._state.daily_pnl = -10.5  # 10% от депо 100 = лимит
+    assert bot._guards_block(0.0) is True
+    assert bot.state.halt_reason == "daily_loss"
+
+
+# ==================== дополнительно: фандинг и символы ====================
+
+
+class _FundingClient:
+    """Клиент только для проверки фандинг-окна."""
+
+    def __init__(self, next_at: float | None) -> None:
+        self._next_at = next_at
+
+    async def get_next_funding_time(self, symbol: str) -> float | None:
+        return self._next_at
+
+
+def test_funding_window_blocks_entry(tmp_path: Path) -> None:
+    bot = _bot(tmp_path, client=_FundingClient(1_060_030.0))
+    assert asyncio.run(bot._funding_block("SOLUSDT", 1_060_000.0)) is True
+    assert asyncio.run(bot._funding_block("SOLUSDT", 1_000_000.0)) is False
+
+
+class _SymbolClient:
+    """Клиент-каталог инструментов: MATICUSDT уже нет, POLUSDT есть."""
+
+    async def get_instrument_filters(self, symbol: str) -> None:
+        if symbol not in ("SOLUSDT", "POLUSDT"):
+            raise ValueError("instrument not found")
+
+
+def test_matic_alias_resolved(tmp_path: Path) -> None:
+    bot = _bot(tmp_path, client=_SymbolClient(), symbol_list=["MATICUSDT", "SOLUSDT"])
+    resolved = asyncio.run(bot.resolve_symbols())
+    assert resolved == ["POLUSDT", "SOLUSDT"]
+    assert bot.cfg.symbol_list == ["POLUSDT", "SOLUSDT"]
+    assert any(e["event"] == "SYMBOL_ALIAS" for e in _events(tmp_path))

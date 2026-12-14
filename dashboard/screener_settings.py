@@ -41,11 +41,18 @@ class EnvField:
 
     def to_dict(self, value: str) -> dict[str, Any]:
         """Сериализовать поле вместе с текущим значением для UI."""
+        shown = value
+        if self.kind == "pct":
+            # в .env храним долю (0.003), в UI показываем проценты (0.3)
+            try:
+                shown = f"{float(value) * 100:g}"
+            except (TypeError, ValueError):
+                shown = value
         return {
             "key": self.key,
             "label": self.label,
             "kind": self.kind,
-            "value": value,
+            "value": shown,
             "default": self.default,
             "min": self.minimum,
             "max": self.maximum,
@@ -126,7 +133,9 @@ SCREENER_FIELDS: dict[str, tuple[EnvField, ...]] = {
     ),
     "trend": (
         *_coins("30000000", "0", "BTCUSDT,ETHUSDT"),
-        EnvField("TIMEFRAME", "Таймфрейм", "timeframe", "5", choices=_TIMEFRAME_CHOICES),
+        EnvField(
+            "TIMEFRAME", "Таймфрейм", "timeframe", "5", choices=_TIMEFRAME_CHOICES
+        ),
         EnvField(
             "HTF_TIMEFRAME",
             "Старший таймфрейм",
@@ -146,7 +155,9 @@ SCREENER_FIELDS: dict[str, tuple[EnvField, ...]] = {
         EnvField("POC_WINDOW_MIN", "Окно POC (мин)", "number", "30", 5, 1440),
         EnvField("VALUE_AREA_PCT", "Value Area (0–1)", "number", "0.7", 0.1, 1),
         EnvField("ADX_PERIOD", "Период ADX", "int", "14", 2, 200),
-        EnvField("ADX_THRESHOLD", "Порог ADX (тренд = нет входа)", "number", "30", 0, 100),
+        EnvField(
+            "ADX_THRESHOLD", "Порог ADX (тренд = нет входа)", "number", "30", 0, 100
+        ),
         EnvField("GRID_LEVELS", "Уровней сетки на сторону", "int", "3", 1, 10),
         EnvField("TP_OFFSET_PCT", "TP2 ближе к POC (0–1)", "number", "0.01", 0, 0.5),
     ),
@@ -210,7 +221,9 @@ SCREENER_FIELDS: dict[str, tuple[EnvField, ...]] = {
             0.5,
         ),
         EnvField("MIN_DEPARTURE_PCT", "Мин. отход от уровня", "number", "0", 0, 10),
-        EnvField("TOUCH_LOOKBACK_HOURS", "Смотреть назад (часов)", "number", "48", 1, 720),
+        EnvField(
+            "TOUCH_LOOKBACK_HOURS", "Смотреть назад (часов)", "number", "48", 1, 720
+        ),
         EnvField("ZONE_QUIET_HOURS", "Тихие часы зоны", "number", "24", 0, 168),
         EnvField("ZONE_FRESH_HOURS", "Свежесть зоны (часов)", "number", "2", 0, 168),
         EnvField(
@@ -236,7 +249,100 @@ SCREENER_NOTES: dict[str, str] = {
         "Рынок для POC берётся из настроек «Все монеты»; POC_SYMBOLS сканируются "
         "всегда. Изменения POC применяются после перезапуска сервера."
     ),
+    "fast01": (
+        "Параметры пишутся в robot_fast01/.env. Проценты вводятся как 0.3 = 0.3%. "
+        "Изменения подхватятся после перезапуска Fast01."
+    ),
 }
+
+
+# Каталоги .env для роботов, которые не являются скринерами панели.
+EXTRA_ENV_DIRS: dict[str, str] = {"fast01": "robot_fast01"}
+
+
+def _pct(
+    key: str,
+    label: str,
+    default: str,
+    minimum: float,
+    maximum: float,
+    help: str = "",
+) -> EnvField:
+    """Поле-доля: в .env 0..1, в UI показываем проценты."""
+    return EnvField(key, label, "pct", default, minimum, maximum, help)
+
+
+SCREENER_FIELDS["fast01"] = (
+    EnvField("SYMBOL_LIST", "Монеты (через запятую)", "names", "SOLUSDT,AVAXUSDT"),
+    EnvField("DRY_RUN", "DRY_RUN (без реальных ордеров)", "bool", "true"),
+    EnvField("TESTNET", "TESTNET", "bool", "true"),
+    EnvField("WS_ENABLED", "WebSocket-цены", "bool", "true"),
+    EnvField("DEPOSIT_USD", "Депозит ($)", "number", "100", 1, 1_000_000),
+    EnvField("LEVERAGE", "Плечо", "number", "3", 1, 100),
+    EnvField(
+        "MARGIN_MODE",
+        "Режим маржи",
+        "timeframe",
+        "isolated",
+        choices=("isolated", "cross"),
+    ),
+    # --- Сигнал ---
+    EnvField("EMA_FAST", "EMA быстрая", "int", "9", 2, 500),
+    EnvField("EMA_SLOW", "EMA медленная", "int", "21", 2, 500),
+    EnvField("RSI_PERIOD", "Период RSI", "int", "14", 2, 200),
+    EnvField("ATR_PERIOD", "Период ATR", "int", "14", 2, 200),
+    EnvField("RSI_LONG_MIN", "RSI вход LONG >", "number", "55", 50, 100),
+    EnvField("RSI_SHORT_MAX", "RSI вход SHORT <", "number", "45", 0, 50),
+    EnvField(
+        "SIGNAL_TF",
+        "Таймфрейм сигнала",
+        "timeframe",
+        "1",
+        choices=("1", "3", "5", "15"),
+    ),
+    # --- Фильтры ---
+    _pct("MIN_ATR_PCT", "Мин. ATR (%), ниже — мёртвая монета", "0.2", 0, 10),
+    _pct("MAX_ATR_PCT", "Макс. ATR (%), выше — слишком дёрганая", "1.5", 0, 20),
+    _pct("MAX_SPREAD_PCT", "Макс. спред (%)", "0.1", 0, 5),
+    EnvField("MIN_VOLUME_USD", "Мин. объём 1m ($)", "number", "10000", 0, 1e9),
+    EnvField(
+        "MIN_24H_VOLUME_USD",
+        "Мин. оборот 24ч ($)",
+        "number",
+        "5000000",
+        0,
+        1e10,
+    ),
+    EnvField(
+        "SYMBOL_MIN_VOLUME_USD",
+        "Свой порог объёма 1m: SYMBOL:USD (через запятую)",
+        "text",
+        "",
+        0,
+        None,
+        "Например DOGEUSDT:50000",
+    ),
+    # --- Риск: главные ручки ---
+    _pct("RISK_PER_TRADE", "Риск на сделку (% депо)", "1", 0.01, 100),
+    _pct("STOP_PCT", "Стоп (%)", "0.3", 0.01, 20),
+    _pct("TAKE_PCT", "Тейк (%)", "1", 0.01, 50),
+    _pct("TRAIL_PCT", "Трейлинг-откат (%)", "0.3", 0.01, 20),
+    _pct("TRAIL_ACTIVATE_PCT", "Трейлинг с прибыли (%)", "0.5", 0.01, 50),
+    EnvField("PARTIAL_TAKE", "Частичное закрытие", "bool", "true"),
+    _pct("PARTIAL_TAKE_PCT", "Частичное закрытие на (%)", "0.5", 0.01, 50),
+    _pct("PARTIAL_CLOSE_FRAC", "Доля позиции на частичном (%)", "50", 1, 99),
+    _pct("TAKER_FEE_PCT", "Комиссия taker (%)", "0.055", 0, 1),
+    _pct("SLIPPAGE_PCT", "Проскальзывание (%)", "0.02", 0, 1),
+    # --- Ограничения ---
+    EnvField("MAX_TRADES_PER_DAY", "Макс. сделок в день", "int", "50", 0, 1000),
+    EnvField("COOLDOWN_SEC", "Пауза после выхода (сек)", "number", "30", 1, 3600),
+    _pct("DAILY_LOSS_PCT", "Дневной стоп (% депо)", "10", 0.1, 100),
+    _pct("MAX_DRAWDOWN_PCT", "Макс. просадка (% equity)", "5", 0.1, 100),
+    # --- Инфраструктура ---
+    EnvField("FUNDING_AWARE", "Не входить перед фандингом", "bool", "true"),
+    EnvField("FUNDING_WINDOW_SEC", "Окно фандинга (сек)", "number", "60", 1, 3600),
+    EnvField("POLL_SEC", "Интервал опроса (сек)", "number", "5", 1, 60),
+)
 
 
 def fields_for(name: str) -> tuple[EnvField, ...] | None:
@@ -268,12 +374,14 @@ def normalize(field: EnvField, raw: Any) -> str:
     if len(text) > _MAX_TEXT:
         raise ValueError(f"{field.label}: слишком длинное значение")
 
-    if field.kind in ("int", "number"):
+    if field.kind in ("int", "number", "pct"):
         try:
             number = float(text.replace(",", "."))
         except ValueError as exc:
             raise ValueError(f"{field.label}: нужно число") from exc
         number = _clamp(number, field)
+        if field.kind == "pct":
+            return f"{number / 100:.6g}"
         return _format_number(number, field.kind == "int")
 
     if field.kind == "names":
@@ -295,14 +403,33 @@ def normalize(field: EnvField, raw: Any) -> str:
     return text
 
 
+def _env_dir(name: str) -> Path:
+    """Папка с .env: скринер панели или робот из EXTRA_ENV_DIRS."""
+    spec = SCREENERS_BY_NAME.get(name)
+    if spec is not None:
+        return PROJECT_ROOT / spec.dir_name
+    if name in EXTRA_ENV_DIRS:
+        return PROJECT_ROOT / EXTRA_ENV_DIRS[name]
+    raise KeyError(name)
+
+
+def _default_for(field: EnvField) -> str:
+    """Дефолт в формате `.env`: проценты в полях ``pct`` — это доли."""
+    if field.kind == "pct":
+        try:
+            return f"{float(field.default) / 100:.6g}"
+        except ValueError:
+            return field.default
+    return field.default
+
+
 def read_settings(name: str) -> dict[str, str]:
     """Текущие значения полей скринера (из `.env`, иначе дефолт)."""
     fields = fields_for(name)
     if fields is None:
         raise KeyError(name)
-    spec = SCREENERS_BY_NAME[name]
-    env = ScreenerEnv(PROJECT_ROOT / spec.dir_name)
-    return {field.key: env.string(field.key, field.default) for field in fields}
+    env = ScreenerEnv(_env_dir(name))
+    return {field.key: env.string(field.key, _default_for(field)) for field in fields}
 
 
 def write_settings(name: str, body: dict[str, Any]) -> dict[str, str]:
@@ -319,8 +446,7 @@ def write_settings(name: str, body: dict[str, Any]) -> dict[str, str]:
         updates[key] = normalize(field, value)
     if not updates:
         raise ValueError("нет допустимых параметров")
-    spec = SCREENERS_BY_NAME[name]
-    path = PROJECT_ROOT / spec.dir_name / ".env"
+    path = _env_dir(name) / ".env"
     _update_env(path, updates)
     logger.info("Настройки %s сохранены: %s", name, ", ".join(sorted(updates)))
     return updates

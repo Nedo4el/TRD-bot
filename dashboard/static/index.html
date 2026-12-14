@@ -491,6 +491,7 @@
       <button class="tab-btn" data-tab="streak">Серии свечей</button>
       <button class="tab-btn" data-tab="pump">Накопление</button>
       <button class="tab-btn" data-tab="poc">POC-сигналы</button>
+      <button class="tab-btn" data-tab="fast01">Fast01</button>
       <button class="tab-btn" data-tab="robots">Роботы</button>
       <button class="tab-btn" data-tab="hold">Почему ждёт</button>
       <button class="tab-btn" data-tab="positions">Позиции</button>
@@ -1097,6 +1098,70 @@
       TP и SL считает робот. При AUTO_TRADE=false сигнал ждёт подтверждения.
       «В работе» — сигнал принят в автоторг. Закреплённые сигналы не удаляются
       при очистке списка.
+    </div>
+  </div>
+
+  <!-- ==================== FAST01 ==================== -->
+  <div class="tab-content" id="contentFast01" data-tab="fast01">
+    <h2>Fast01 — скальпер</h2>
+    <div class="scr-bar">
+      <button data-refresh="fast01">Обновить</button>
+      <button data-settings="fast01">⚙ Настройки</button>
+      <span class="muted scr-meta" id="fast01Updated">—</span>
+    </div>
+    <div class="settings-panel env-panel" data-env-panel="fast01"></div>
+
+    <h3 style="margin: 14px 0 8px; font-size: 13px; color: var(--muted);
+        text-transform: uppercase; letter-spacing: .6px;">Открытая позиция</h3>
+    <div class="table-wrap" style="max-height: 30vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Сторона</th><th>Вход</th><th>Объём</th>
+            <th>Тейк</th><th>Стоп</th><th>Трейл</th>
+          </tr>
+        </thead>
+        <tbody id="fast01Position">
+          <tr><td colspan="7" class="empty">Позиции нет</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="stats" id="fast01Stats"></div>
+
+    <h3 style="margin: 18px 0 8px; font-size: 13px; color: var(--muted);
+        text-transform: uppercase; letter-spacing: .6px;">По монетам</h3>
+    <div class="table-wrap" style="max-height: 32vh;">
+      <table>
+        <thead>
+          <tr><th>Монета</th><th>Сделок</th><th>Winrate</th><th>Net PnL ($)</th></tr>
+        </thead>
+        <tbody id="fast01Symbols">
+          <tr><td colspan="4" class="empty">Нет данных</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin: 18px 0 8px; font-size: 13px; color: var(--muted);
+        text-transform: uppercase; letter-spacing: .6px;">Последние сделки</h3>
+    <div class="table-wrap" style="max-height: 50vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Время (МСК)</th><th>Монета</th><th>Сторона</th><th>Причина</th>
+            <th>Вход</th><th>Выход</th><th>PnL %</th><th>PnL $</th>
+            <th>Издержки $</th>
+          </tr>
+        </thead>
+        <tbody id="fast01Trades">
+          <tr><td colspan="9" class="empty">Сделок нет</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Данные из журнала <code>logs/scalper.jsonl</code>. PnL показан за вычетом
+      комиссии taker и проскальзывания. Настройки пишутся в
+      <code>robot_fast01/.env</code> и применяются после перезапуска робота.
     </div>
   </div>
 
@@ -2079,6 +2144,7 @@ const SCREENER_TITLES = {
   streak: "Серии свечей",
   pump: "Накопление",
   yrovni: "POC-сигналы",
+  fast01: "Fast01 — скальпер",
 };
 
 function envFieldHtml(field) {
@@ -2470,6 +2536,7 @@ document.addEventListener("click", (e) => {
     if (btn.dataset.refresh) {
       const name = btn.dataset.refresh;
       if (name === "poc") { loadPocSignals(); loadPocLevels(); load(); }
+      else if (name === "fast01") loadFast01();
       else if (name === "trend") loadTrendSignals();
       else if (name === "extremes" || name === "streak") loadLevels();
       else load();
@@ -3158,6 +3225,118 @@ function switchHoldRobot(robot) {
   loadHoldStatus();
 }
 
+// ==================== Fast01 ====================
+function fastMoney(value) {
+  if (value === null || value === undefined) return "—";
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "—";
+  const sign = num > 0 ? "+" : "";
+  return sign + num.toFixed(2) + "$";
+}
+
+function fastPct(value) {
+  if (value === null || value === undefined) return "—";
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "—";
+  const sign = num > 0 ? "+" : "";
+  return sign + num.toFixed(2) + "%";
+}
+
+function fastCost(value) {
+  const num = Number(value);
+  return Number.isFinite(num) ? num.toFixed(2) + "$" : "—";
+}
+
+async function loadFast01() {
+  try {
+    const res = await fetch("/api/fast01", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "ошибка Fast01");
+    renderFast01(data);
+  } catch (err) {
+    $("fast01Updated").textContent = "нет связи: " + err.message;
+  }
+}
+
+function renderFast01(data) {
+  const s = data.summary || {};
+  $("fast01Updated").textContent = s.last_event
+    ? "последнее событие " + fmtClock(s.last_event)
+    : "событий пока нет";
+
+  // Открытая позиция
+  const p = data.position;
+  $("fast01Position").innerHTML = p
+    ? `<tr>
+        <td><b>${esc(p.symbol || "—")}</b></td>
+        <td><span class="badge ${p.side === "long" ? "LONG" : "SHORT"}">${esc((p.side || "").toUpperCase())}</span></td>
+        <td>${fmtPrice(p.entry)}</td>
+        <td>${fmtQty(p.qty)}</td>
+        <td>${fmtPrice(p.take)}</td>
+        <td>${fmtPrice(p.stop)}</td>
+        <td>${p.trail ? fmtPrice(p.trail) : "—"}</td>
+      </tr>`
+    : `<tr><td colspan="7" class="empty">Позиции нет</td></tr>`;
+
+  // Сводка
+  const pnlCls = (s.net_pnl || 0) >= 0 ? "green" : "red";
+  const todayCls = (s.today_pnl || 0) >= 0 ? "green" : "red";
+  const streak = s.current_streak || 0;
+  const streakText = streak === 0 ? "—" : (streak > 0 ? `+${streak} побед` : `${-streak} поражений`);
+  const cards = [
+    ["Сделок", s.trades || 0],
+    ["Winrate", (s.winrate || 0).toFixed(1) + "%"],
+    ["Net PnL", fastMoney(s.net_pnl), pnlCls],
+    ["Сегодня", fastMoney(s.today_pnl), todayCls],
+    ["Profit factor", (s.profit_factor || 0).toFixed(2)],
+    ["Текущая серия", streakText],
+    ["Макс. побед подряд", s.max_win_streak || 0],
+    ["Макс. поражений подряд", s.max_loss_streak || 0],
+    ["Средняя сделка", fastMoney(s.avg_pnl)],
+    ["Лучшая", fastMoney(s.best)],
+    ["Худшая", fastMoney(s.worst)],
+    ["Издержки", fastMoney(s.costs)],
+  ];
+  $("fast01Stats").innerHTML = cards.map(([label, value, cls]) =>
+    `<div class="stat"><div class="label">${esc(label)}</div>
+      <div class="value ${cls || ""}">${esc(String(value))}</div></div>`
+  ).join("");
+
+  // По монетам
+  const symbols = s.by_symbol || data.by_symbol || [];
+  $("fast01Symbols").innerHTML = symbols.length
+    ? symbols.map((row) => {
+        const cls = row.pnl > 0 ? "chg-up" : (row.pnl < 0 ? "chg-dn" : "");
+        return `<tr>
+          <td><b>${esc(row.symbol)}</b></td>
+          <td>${row.trades}</td>
+          <td>${row.winrate.toFixed(1)}%</td>
+          <td class="${cls}">${fastMoney(row.pnl)}</td>
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="4" class="empty">Нет данных</td></tr>`;
+
+  // Сделки
+  const trades = data.trades || [];
+  $("fast01Trades").innerHTML = trades.length
+    ? trades.map((t) => {
+        const pnlCls = (t.pnl_usd || 0) > 0 ? "chg-up" : ((t.pnl_usd || 0) < 0 ? "chg-dn" : "");
+        return `<tr>
+          <td class="time">${fmtTime(t.ts)}</td>
+          <td><b>${esc(t.symbol)}</b></td>
+          <td><span class="badge ${t.side === "long" ? "LONG" : "SHORT"}">${esc((t.side || "").toUpperCase())}</span></td>
+          <td class="muted">${esc(t.reason || "")}</td>
+          <td>${fmtPrice(t.entry)}</td>
+          <td>${fmtPrice(t.exit)}</td>
+          <td class="${pnlCls}">${fastPct(t.pnl_pct)}</td>
+          <td class="${pnlCls}">${fastMoney(t.pnl_usd)}</td>
+          <td class="muted">${fastCost(t.costs_usd)}</td>
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="9" class="empty">Сделок нет</td></tr>`;
+}
+
 const TAB_LOADERS = {
   all: load,
   impulse: loadImpulseTabSettings,
@@ -3168,6 +3347,7 @@ const TAB_LOADERS = {
   streak: loadLevels,
   pump: load,
   poc: () => { loadPocLevels(); loadPocSignals(); switchPocSubTab("all"); },
+  fast01: loadFast01,
   robots: () => { loadRobots(); switchRobotSubTab("robots"); },
   hold: () => switchHoldRobot(holdRobot),
   positions: loadPositions,

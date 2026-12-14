@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import pandas as pd
 
@@ -28,7 +28,7 @@ SHORT = "short"
 
 @dataclass
 class Position:
-    """Открытая позиция и состояние трейлинга."""
+    """Открытая позиция и состояние трейлинга/частичного закрытия."""
 
     symbol: str
     side: str  # "long" | "short"
@@ -41,7 +41,10 @@ class Position:
     trail_active: bool = False
     trail_stop: float = 0.0
     stop_order_id: str = ""  # id серверного страховочного стопа
-    order_ids: dict[str, str] = field(default_factory=dict)
+    tp_order_id: str = ""  # id серверного тейк-лимита
+    initial_qty: float = 0.0  # объём на входе (для процентов PnL)
+    realized_usd: float = 0.0  # уже зафиксированный net-PnL (частичные выходы)
+    partial_done: bool = False
 
 
 # ============================ Индикаторы ============================
@@ -162,10 +165,44 @@ def pnl_pct(position: Position, price: float) -> float:
 
 
 def pnl_usd(position: Position, price: float) -> float:
-    """Прибыль позиции в USDT."""
+    """Валовая прибыль остатка позиции в USDT (без комиссий)."""
     if position.side == LONG:
         return (price - position.entry) * position.qty
     return (position.entry - price) * position.qty
+
+
+def trade_costs_usd(
+    position: Position,
+    price: float,
+    qty: float,
+    fee_pct: float,
+    slippage_pct: float,
+) -> float:
+    """Издержки сделки: taker-фи + проскальзывание на вход и выход."""
+    entry_notional = position.entry * qty
+    exit_notional = price * qty
+    return (entry_notional + exit_notional) * (fee_pct + slippage_pct)
+
+
+def net_pnl_usd(position: Position, price: float, cfg: Fast01Config) -> float:
+    """Net-PnL позиции (с учётом уже закрытой части и издержек)."""
+    gross = pnl_usd(position, price)
+    costs = trade_costs_usd(
+        position,
+        price,
+        position.qty,
+        cfg.taker_fee_pct,
+        cfg.slippage_pct,
+    )
+    return position.realized_usd + gross - costs
+
+
+def net_pnl_pct(position: Position, price: float, cfg: Fast01Config) -> float:
+    """Net-PnL в процентах от изначального объёма позиции."""
+    base = position.entry * (position.initial_qty or position.qty)
+    if base <= 0:
+        return 0.0
+    return net_pnl_usd(position, price, cfg) / base * 100
 
 
 def make_position(
@@ -192,6 +229,7 @@ def make_position(
         peak=entry,
         stop_price=stop_price,
         take_price=take_price,
+        initial_qty=qty,
     )
 
 
@@ -200,10 +238,11 @@ def update_position(
     price: float,
     cfg: Fast01Config,
 ) -> str | None:
-    """Пересчитать трейлинг и вернуть причину выхода: stop/trail/take/None.
+    """Пересчитать трейлинг и вернуть причину выхода.
 
-    Порядок проверок: жёсткий стоп → тейк → трейлинг. Функция меняет
-    ``peak``, ``trail_active`` и ``trail_stop`` у позиции.
+    Возможные значения: ``stop`` / ``take`` / ``partial`` / ``trail`` / None.
+    Порядок: жёсткий стоп → тейк → частичное закрытие → трейлинг.
+    Функция меняет ``peak``, ``trail_active`` и ``trail_stop`` у позиции.
     """
     move = pnl_pct(position, price)
 
@@ -220,6 +259,10 @@ def update_position(
         take_hit = price <= position.take_price
     if take_hit:
         return "take"
+
+    # 2b. Частичное закрытие: фиксируем половину на +0.5%
+    if cfg.partial_take and not position.partial_done and move >= cfg.partial_take_pct:
+        return "partial"
 
     # 3. Трейлинг: лучшая цена, затем откат на TRAIL_PCT
     if position.side == LONG:
@@ -245,6 +288,38 @@ def update_position(
             if price >= position.trail_stop:
                 return "trail"
     return None
+
+
+def apply_partial(
+    position: Position,
+    closed_qty: float,
+    price: float,
+    cfg: Fast01Config,
+) -> float:
+    """Зафиксировать часть позиции: обновить qty и realized_usd.
+
+    Args:
+        position: открытая позиция.
+        closed_qty: сколько закрыть (уже округлено по шагу биржи).
+        price: цена закрытия.
+        cfg: параметры (комиссии и проскальзывание).
+
+    Returns:
+        Net-PnL закрытой части в USDT.
+    """
+    gross = pnl_usd(position, price) * (closed_qty / position.qty)
+    costs = trade_costs_usd(
+        position,
+        price,
+        closed_qty,
+        cfg.taker_fee_pct,
+        cfg.slippage_pct,
+    )
+    net = gross - costs
+    position.realized_usd += net
+    position.qty -= closed_qty
+    position.partial_done = True
+    return net
 
 
 # ============================= Размер =============================

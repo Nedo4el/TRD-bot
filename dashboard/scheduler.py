@@ -78,7 +78,9 @@ class Scheduler:
         *,
         poll_sec: float = AUTO_POLL_SEC,
         mode_loader: Callable[[], ScanModeSettings] = ScanModeSettings.load,
-        impulse_mode_loader: Callable[[], ImpulseModeSettings] = ImpulseModeSettings.load,
+        impulse_mode_loader: Callable[
+            [], ImpulseModeSettings
+        ] = ImpulseModeSettings.load,
         clock: Callable[[], float] = time.monotonic,
         auto_scan_loader: Callable[[], AutoScanConfig] | None = None,
     ) -> None:
