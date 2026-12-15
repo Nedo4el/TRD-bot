@@ -30,6 +30,8 @@ from dashboard.auto_scan import (
 )
 from dashboard.config import ALL_SCREENERS, DashboardConfig
 from dashboard.fast01 import dashboard_payload as fast01_payload
+from dashboard.grid1 import dashboard_payload as grid1_payload
+from dashboard.grid1 import set_mode as grid1_set_mode
 from dashboard.health import build_robot_health
 from dashboard.hold_status import build_hold_status
 from dashboard.impulse_mode import ImpulseModeSettings
@@ -114,7 +116,7 @@ async def api_signals_clear(request: Request) -> JSONResponse:
         if isinstance(body, dict):
             keep_pinned = bool(body.get("keep_pinned", False))
             screener = str(body.get("screener", "")).strip()
-    except Exception:
+    except (ValueError, AttributeError):
         pass
     if screener:
         if screener not in ALL_SCREENERS:
@@ -283,7 +285,7 @@ async def api_poc_signals_clear(request: Request) -> JSONResponse:
         body = await request.json()
         if isinstance(body, dict):
             keep_pinned = bool(body.get("keep_pinned", False))
-    except Exception:
+    except (ValueError, AttributeError):
         pass
     cleared = store.clear(keep_pinned=keep_pinned)
     return JSONResponse({"ok": True, "cleared": cleared}, headers=_NO_CACHE)
@@ -520,6 +522,32 @@ async def api_screener_settings_post(request: Request) -> JSONResponse:
 async def api_fast01(request: Request) -> JSONResponse:
     """Сводка Fast01: сделки, winrate, серии и открытая позиция."""
     return JSONResponse(fast01_payload(), headers=_NO_CACHE)
+
+
+async def api_grid1(request: Request) -> JSONResponse:
+    """Состояние сетки GRID1: уровни, ордера, режим и события."""
+    return JSONResponse(grid1_payload(), headers=_NO_CACHE)
+
+
+async def api_grid1_mode(request: Request) -> JSONResponse:
+    """Сменить режим сетки GRID1 на лету: {"mode": "long", "close": true}."""
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse(
+            {"ok": False, "error": "JSON object required"},
+            status_code=400,
+        )
+    mode = str(body.get("mode") or "").strip().lower()
+    close_raw = body.get("close")
+    close = None if close_raw is None else bool(close_raw)
+    try:
+        result = grid1_set_mode(mode, close)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    return JSONResponse(result, headers=_NO_CACHE)
 
 
 async def api_scan_all(request: Request) -> JSONResponse:
@@ -1062,6 +1090,8 @@ def create_app() -> Starlette:
             methods=["POST"],
         ),
         Route("/api/fast01", api_fast01),
+        Route("/api/grid1", api_grid1),
+        Route("/api/grid1/mode", api_grid1_mode, methods=["POST"]),
         Route("/api/scan", api_scan_all, methods=["POST"]),
         Route("/api/scan/{name}", api_scan_one, methods=["POST"]),
         Route("/api/scan/{name}/stop", api_scan_stop, methods=["POST"]),

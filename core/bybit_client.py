@@ -427,6 +427,11 @@ class BybitClient:
             raise ValueError(f"Тикер {symbol} не найден")
         return cast(dict[str, Any], rows[0])
 
+    async def get_all_tickers(self) -> list[dict[str, Any]]:
+        """Тикеры всех инструментов категории (скан волатильности)."""
+        resp = await self._call("get_tickers", category=self.config.category)
+        return cast(list[dict[str, Any]], resp["result"].get("list", []))
+
     async def set_leverage(self, symbol: str, leverage: float) -> dict[str, Any]:
         """Выставить плечо по инструменту (one-way: buy = sell)."""
         value = _fmt_num(leverage)

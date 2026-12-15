@@ -291,3 +291,29 @@ uv run pytest
   `VOLUME_24H_FILTER` — `false` отключает проверку фильтра.
 - Проверки на момент записи: `pytest` 688 passed, ruff/mypy по новым файлам чисто.
 
+## robot_grid1 (GRID1) — сеточный робот (запомнить, с 2026-12-16)
+
+| Параметр | Значение |
+|----------|----------|
+| Рынок | Bybit v5 linear, one-way, лимитки PostOnly |
+| Режим | `DIRECTION_MODE=long\|short\|neutral`, смена на лету из дашборда |
+| Уровни | `GRID_LEVELS=10`, цены `lower + (upper−lower)/levels × i` |
+| Диапазон | `UPPER/LOWER_PRICE=0` → авто: ширина = `GRID_STEP_PCT × GRID_LEVELS` |
+| Цикл | BUY i → SELL i+1; SELL i → BUY i−1 (одна позиция one-way) |
+| Размер | `ORDER_SIZE_USD=0` → total/levels; neutral — total/2/levels |
+| Защита | `STOP_LOSS_PCT=0.15` за границей, `MAX_HOLD_HOURS=72` |
+| Пересборка | `REGRID_AFTER_HOURS=24` + `REGRID_OUT_PCT=0.05`, только без позиции |
+| Издержки | `FEE_PCT=0.00055` на сторону; круг 0.5% → чистыми ≈0.39% |
+| Символ | `SYMBOL=SOLUSDT` или `AUTO` (скан размаха 1m-свечей) |
+
+- Код: `robot_grid1/{config,strategy,scan,bot,main,jsonl_log}.py`;
+  журнал `logs/grid.jsonl`, state `data/grid1_state.json`,
+  команды режима — `data/grid1_control.json`.
+- Дашборд: вкладка **GRID1** (`dashboard/grid1.py`, `GET /api/grid1`,
+  `POST /api/grid1/mode`), настройки ⚙ пишут `robot_grid1/.env`.
+- `robot_grid1` в `MULTI_SYMBOL_ROBOTS` (один процесс, один символ).
+- Скан волатильности — внутри робота (`scan.py`), отдельный скринер не нужен:
+  существующий «Импульс» ловит движения (pump ≥ N%), а не средний размах свечи.
+- Тесты: `tests/test_robot_grid1.py`, `tests/test_dashboard_grid1.py`.
+- Проверки на момент записи: `pytest` 710 passed, ruff/mypy по новым файлам чисто.
+

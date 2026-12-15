@@ -492,6 +492,7 @@
       <button class="tab-btn" data-tab="pump">Накопление</button>
       <button class="tab-btn" data-tab="poc">POC-сигналы</button>
       <button class="tab-btn" data-tab="fast01">Fast01</button>
+      <button class="tab-btn" data-tab="grid1">GRID1</button>
       <button class="tab-btn" data-tab="robots">Роботы</button>
       <button class="tab-btn" data-tab="hold">Почему ждёт</button>
       <button class="tab-btn" data-tab="positions">Позиции</button>
@@ -1162,6 +1163,65 @@
       Данные из журнала <code>logs/scalper.jsonl</code>. PnL показан за вычетом
       комиссии taker и проскальзывания. Настройки пишутся в
       <code>robot_fast01/.env</code> и применяются после перезапуска робота.
+    </div>
+  </div>
+
+  <!-- ==================== GRID1 ==================== -->
+  <div class="tab-content" id="contentGrid1" data-tab="grid1">
+    <h2>GRID1 — сеточный робот</h2>
+    <div class="scr-bar">
+      <button data-refresh="grid1">Обновить</button>
+      <button data-settings="grid1">⚙ Настройки</button>
+      <span class="muted scr-meta" id="grid1Updated">—</span>
+    </div>
+    <div class="settings-panel env-panel" data-env-panel="grid1"></div>
+
+    <h3 style="margin: 14px 0 8px; font-size: 13px; color: var(--muted);
+        text-transform: uppercase; letter-spacing: .6px;">Режим направления</h3>
+    <div class="scr-bar" id="grid1Modes">
+      <button data-grid-mode="long">LONG</button>
+      <button data-grid-mode="short">SHORT</button>
+      <button data-grid-mode="neutral">NEUTRAL</button>
+      <span class="muted scr-meta" id="grid1ModeNow">режим: —</span>
+    </div>
+
+    <div class="stats" id="grid1Stats"></div>
+
+    <h3 style="margin: 18px 0 8px; font-size: 13px; color: var(--muted);
+        text-transform: uppercase; letter-spacing: .6px;">Уровни и ордера</h3>
+    <div class="table-wrap" style="max-height: 45vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>Цена уровня</th><th>Ордер</th><th>Цена ордера</th>
+            <th>Объём</th><th>orderId</th>
+          </tr>
+        </thead>
+        <tbody id="grid1Levels">
+          <tr><td colspan="6" class="empty">Сетка не запущена</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin: 18px 0 8px; font-size: 13px; color: var(--muted);
+        text-transform: uppercase; letter-spacing: .6px;">Последние события</h3>
+    <div class="table-wrap" style="max-height: 50vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Время (МСК)</th><th>Событие</th><th>Монета</th><th>Режим</th>
+            <th>Сторона</th><th>Уровень</th><th>Цена</th><th>Прибыль $</th>
+          </tr>
+        </thead>
+        <tbody id="grid1Events">
+          <tr><td colspan="8" class="empty">Событий нет</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Данные из <code>logs/grid.jsonl</code> и <code>data/grid1_state.json</code>.
+      Кнопки режима работают на лету (через control-файл), настройки —
+      из <code>robot_grid1/.env</code> после перезапуска робота.
     </div>
   </div>
 
@@ -2145,6 +2205,7 @@ const SCREENER_TITLES = {
   pump: "Накопление",
   yrovni: "POC-сигналы",
   fast01: "Fast01 — скальпер",
+  grid1: "GRID1 — сеточный робот",
 };
 
 function envFieldHtml(field) {
@@ -2533,10 +2594,12 @@ document.addEventListener("click", (e) => {
     if (btn.dataset.stop && SCREENER_NAMES.includes(btn.dataset.stop)) {
       stopScan(btn.dataset.stop); return;
     }
+    if (btn.dataset.gridMode) { setGridMode(btn.dataset.gridMode); return; }
     if (btn.dataset.refresh) {
       const name = btn.dataset.refresh;
       if (name === "poc") { loadPocSignals(); loadPocLevels(); load(); }
       else if (name === "fast01") loadFast01();
+      else if (name === "grid1") loadGrid1();
       else if (name === "trend") loadTrendSignals();
       else if (name === "extremes" || name === "streak") loadLevels();
       else load();
@@ -3337,6 +3400,101 @@ function renderFast01(data) {
     : `<tr><td colspan="9" class="empty">Сделок нет</td></tr>`;
 }
 
+// ==================== GRID1 ====================
+async function loadGrid1() {
+  try {
+    const res = await fetch("/api/grid1", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "ошибка GRID1");
+    renderGrid1(data);
+  } catch (err) {
+    $("grid1Updated").textContent = "нет связи: " + err.message;
+  }
+}
+
+function renderGrid1(data) {
+  const s = data.summary || {};
+  $("grid1Updated").textContent = s.updated_at
+    ? "обновлено " + fmtClock(s.updated_at)
+    : "робот ещё не запускался";
+  $("grid1ModeNow").textContent = "режим: " + (s.mode || "—")
+    + (s.halted ? " · ОСТАНОВЛЕН" : "") + (s.dry_run ? " · DRY_RUN" : "");
+
+  const pnlCls = (s.profit_usd || 0) >= 0 ? "green" : "red";
+  const cards = [
+    ["Монета", s.symbol || "—"],
+    ["Цена", fmtPrice(s.price)],
+    ["Диапазон", fmtPrice(s.lower) + " – " + fmtPrice(s.upper)],
+    ["Ордеров", s.pending_orders ?? 0],
+    ["Кругов", s.round_trips ?? 0],
+    ["Winrate", (s.winrate || 0).toFixed(1) + "%"],
+    ["Прибыль", fastMoney(s.profit_usd), pnlCls],
+    ["Комиссии", fastMoney(s.fees_usd)],
+    ["Нетто-позиция", fmtQty(s.net_qty)],
+    ["Средний вход", fmtPrice(s.avg_price)],
+    ["Стоп long/short", fmtPrice(s.stop_long) + " / " + fmtPrice(s.stop_short)],
+    ["Ордер $", fastMoney(s.order_size_usd)],
+  ];
+  $("grid1Stats").innerHTML = cards.map(([label, value, cls]) =>
+    `<div class="stat"><div class="label">${esc(label)}</div>
+      <div class="value ${cls || ""}">${esc(String(value))}</div></div>`
+  ).join("");
+
+  const levels = (data.grid && data.grid.levels) || [];
+  const pending = (data.grid && data.grid.pending) || [];
+  $("grid1Levels").innerHTML = levels.length
+    ? levels.map((price, idx) => {
+        const rows = pending.filter((p) => p.level_idx === idx);
+        if (!rows.length) {
+          return `<tr><td>${idx}</td><td>${fmtPrice(price)}</td>
+            <td class="muted">—</td><td>—</td><td>—</td><td>—</td></tr>`;
+        }
+        return rows.map((p) => {
+          const isBuy = p.side === "Buy";
+          return `<tr><td>${idx}</td><td>${fmtPrice(price)}</td>
+            <td><span class="badge ${isBuy ? "LONG" : "SHORT"}">${isBuy ? "BUY" : "SELL"}</span></td>
+            <td>${fmtPrice(p.price)}</td><td>${fmtQty(p.qty)}</td>
+            <td class="muted">${esc(p.order_id || "dry-run")}</td></tr>`;
+        }).join("");
+      }).join("")
+    : `<tr><td colspan="6" class="empty">Сетка не запущена</td></tr>`;
+
+  const events = data.events || [];
+  $("grid1Events").innerHTML = events.length
+    ? events.map((e) => {
+        const profit = e.profit_usd;
+        const cls = profit > 0 ? "chg-up" : (profit < 0 ? "chg-dn" : "");
+        return `<tr>
+          <td class="time">${fmtTime(e.ts)}</td>
+          <td><b>${esc(e.event || "")}</b></td>
+          <td>${esc(e.symbol || "")}</td>
+          <td class="muted">${esc(e.mode || "")}</td>
+          <td class="muted">${esc(e.side || "")}</td>
+          <td>${e.level_idx ?? ""}</td>
+          <td>${fmtPrice(e.price)}</td>
+          <td class="${cls}">${profit !== undefined ? fastMoney(profit) : ""}</td>
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="8" class="empty">Событий нет</td></tr>`;
+}
+
+async function setGridMode(mode) {
+  try {
+    const res = await fetch("/api/grid1/mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode, close: true }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    toast("Режим " + mode.toUpperCase() + " отправлен — бот применит на следующем тике");
+    loadGrid1();
+  } catch (err) {
+    toast("Не удалось переключить режим: " + err.message, true);
+  }
+}
+
 const TAB_LOADERS = {
   all: load,
   impulse: loadImpulseTabSettings,
@@ -3348,6 +3506,7 @@ const TAB_LOADERS = {
   pump: load,
   poc: () => { loadPocLevels(); loadPocSignals(); switchPocSubTab("all"); },
   fast01: loadFast01,
+  grid1: loadGrid1,
   robots: () => { loadRobots(); switchRobotSubTab("robots"); },
   hold: () => switchHoldRobot(holdRobot),
   positions: loadPositions,

@@ -253,11 +253,19 @@ SCREENER_NOTES: dict[str, str] = {
         "Параметры пишутся в robot_fast01/.env. Проценты вводятся как 0.3 = 0.3%. "
         "Изменения подхватятся после перезапуска Fast01."
     ),
+    "grid1": (
+        "Параметры пишутся в robot_grid1/.env. Проценты вводятся как 0.5 = 0.5%. "
+        "Изменения подхватятся после перезапуска GRID1; режим направления "
+        "можно менять кнопками на вкладке без перезапуска."
+    ),
 }
 
 
 # Каталоги .env для роботов, которые не являются скринерами панели.
-EXTRA_ENV_DIRS: dict[str, str] = {"fast01": "robot_fast01"}
+EXTRA_ENV_DIRS: dict[str, str] = {
+    "fast01": "robot_fast01",
+    "grid1": "robot_grid1",
+}
 
 
 def _pct(
@@ -358,6 +366,90 @@ SCREENER_FIELDS["fast01"] = (
     # --- Инфраструктура ---
     EnvField("FUNDING_AWARE", "Не входить перед фандингом", "bool", "true"),
     EnvField("FUNDING_WINDOW_SEC", "Окно фандинга (сек)", "number", "60", 1, 3600),
+    EnvField("POLL_SEC", "Интервал опроса (сек)", "number", "5", 1, 60),
+)
+
+
+SCREENER_FIELDS["grid1"] = (
+    # --- Инструмент ---
+    EnvField(
+        "SYMBOL",
+        "Монета (SOLUSDT) или AUTO",
+        "text",
+        "SOLUSDT",
+        0,
+        None,
+        "AUTO — выбрать самую волатильную по скану на старте",
+    ),
+    EnvField("DEPOSIT_USD", "Депозит ($)", "number", "100", 1, 1_000_000),
+    EnvField("LEVERAGE", "Плечо", "number", "2", 1, 100),
+    EnvField(
+        "MARGIN_MODE",
+        "Режим маржи",
+        "timeframe",
+        "isolated",
+        choices=("isolated", "cross"),
+    ),
+    # --- Направление ---
+    EnvField(
+        "DIRECTION_MODE",
+        "Направление сетки",
+        "timeframe",
+        "neutral",
+        choices=("long", "short", "neutral"),
+    ),
+    EnvField("CLOSE_ON_SWITCH", "Закрывать позиции при смене режима", "bool", "true"),
+    # --- Сетка ---
+    EnvField("GRID_LEVELS", "Уровней в сетке", "int", "10", 2, 100),
+    EnvField(
+        "GRID_STEP_PCT",
+        "Шаг сетки (%)",
+        "pct",
+        "0.5",
+        0.01,
+        50,
+        help="Ширина авто-диапазона = шаг × уровней",
+    ),
+    EnvField("UPPER_PRICE", "Верхняя граница (0 = авто)", "number", "0", 0, 1e9),
+    EnvField("LOWER_PRICE", "Нижняя граница (0 = авто)", "number", "0", 0, 1e9),
+    EnvField(
+        "TOTAL_INVESTMENT_USD",
+        "Всего в сетку ($)",
+        "number",
+        "100",
+        1,
+        10_000_000,
+    ),
+    EnvField(
+        "ORDER_SIZE_USD",
+        "Размер ордера ($, 0 = авто)",
+        "number",
+        "0",
+        0,
+        1_000_000,
+        "Авто: total/уровни, для neutral — total/2/уровни",
+    ),
+    # --- Исполнение ---
+    _pct("TAKE_PROFIT_PCT", "Цель прибыли на уровень (%)", "0.5", 0.01, 50),
+    _pct("FEE_PCT", "Комиссия на сторону (%)", "0.055", 0, 1),
+    EnvField("POST_ONLY", "Только maker-ордера (PostOnly)", "bool", "true"),
+    # --- Защита ---
+    _pct("STOP_LOSS_PCT", "Стоп за границей (%)", "15", 0.1, 90),
+    EnvField("MAX_HOLD_HOURS", "Макс. держать позицию (ч)", "number", "72", 1, 720),
+    EnvField(
+        "REGRID_AFTER_HOURS", "Пересобрать сетку через (ч)", "number", "24", 1, 720
+    ),
+    _pct("REGRID_OUT_PCT", "Уход за диапазон для пересбора (%)", "5", 0.1, 50),
+    # --- Скан волатильности (SYMBOL=AUTO) ---
+    _pct("MIN_ATR_PCT", "Мин. размах 1m свечи (%)", "0.3", 0, 10),
+    _pct("MAX_ATR_PCT", "Макс. размах 1m свечи (%)", "3", 0, 20),
+    EnvField("MIN_24H_VOLUME_USD", "Мин. оборот 24ч ($)", "number", "5000000", 0, 1e10),
+    _pct("MAX_SPREAD_PCT", "Макс. спред (%)", "0.1", 0, 5),
+    EnvField("SCAN_TOP", "Проверять топ монет по обороту", "int", "30", 1, 200),
+    EnvField("SCAN_RANGE_CANDLES", "Свечей в расчёте размаха", "int", "10", 3, 100),
+    # --- Инфраструктура ---
+    EnvField("DRY_RUN", "DRY_RUN (без реальных ордеров)", "bool", "true"),
+    EnvField("TESTNET", "TESTNET", "bool", "true"),
     EnvField("POLL_SEC", "Интервал опроса (сек)", "number", "5", 1, 60),
 )
 
