@@ -277,6 +277,34 @@
       padding: 4px 8px; font-size: 12px; outline: none;
     }
     .sp-field input:focus, .sp-field select:focus { border-color: var(--accent); }
+    /* Чекбокс сбоку от подписи (не отдельной строкой снизу). */
+    .sp-field.sp-bool {
+      flex-direction: row; align-items: center; gap: 8px;
+      justify-content: flex-start; min-height: 30px;
+    }
+    .sp-field.sp-bool label {
+      min-height: 0; margin: 0; color: var(--text);
+      font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .sp-field.sp-bool input[type="checkbox"] {
+      width: 17px; height: 17px; flex: 0 0 auto;
+      accent-color: var(--accent);
+    }
+    /* GRID1: компактные поля «лесенкой» в несколько рядов. */
+    [data-env-panel="grid1"] .sp-grid {
+      grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+      gap: 8px 6px;
+    }
+    [data-env-panel="grid1"] .sp-field label {
+      min-height: 20px; font-size: 10.5px; line-height: 1.15;
+    }
+    [data-env-panel="grid1"] .sp-field input,
+    [data-env-panel="grid1"] .sp-field select {
+      height: 26px; font-size: 12px; padding: 2px 6px;
+    }
+    [data-env-panel="grid1"] .sp-field input[type="number"] { max-width: 92px; }
+    [data-env-panel="grid1"] .sp-field input[type="text"] { max-width: 128px; }
+    [data-env-panel="grid1"] .sp-field select { max-width: 128px; }
     .sp-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
     .sp-actions button { padding: 7px 14px; font-size: 12px; }
     /* Единая панель управления скринером: кнопки, автоскан, статус. */
@@ -2227,7 +2255,8 @@ function envFieldHtml(field) {
         data-env-key="${esc(field.key)}" value="${esc(field.value)}" />`;
   }
   const help = field.help ? `<div class="muted" style="font-size:11px;">${esc(field.help)}</div>` : "";
-  return `<div class="sp-field">
+  const boolClass = field.kind === "bool" ? " sp-bool" : "";
+  return `<div class="sp-field${boolClass}">
     <label>${esc(field.label)}</label>${control}${help}
   </div>`;
 }

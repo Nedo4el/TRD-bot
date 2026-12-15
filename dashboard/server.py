@@ -30,6 +30,7 @@ from dashboard.auto_scan import (
 )
 from dashboard.config import ALL_SCREENERS, DashboardConfig
 from dashboard.fast01 import dashboard_payload as fast01_payload
+from dashboard.fetcher import DashboardFetcher
 from dashboard.grid1 import dashboard_payload as grid1_payload
 from dashboard.grid1 import set_mode as grid1_set_mode
 from dashboard.health import build_robot_health
@@ -57,6 +58,7 @@ from dashboard.settings import AllCoinsSettings, ImpulseSettings
 from dashboard.store import SignalStore, now_iso
 from dashboard.symbols import SymbolsCache
 from dashboard.trade_store import TradeStore
+from dashboard import volatility as volatility_scan
 
 logger = logging.getLogger(__name__)
 
@@ -526,7 +528,37 @@ async def api_fast01(request: Request) -> JSONResponse:
 
 async def api_grid1(request: Request) -> JSONResponse:
     """Состояние сетки GRID1: уровни, ордера, режим и события."""
-    return JSONResponse(grid1_payload(), headers=_NO_CACHE)
+    symbol = request.query_params.get("symbol") or None
+    return JSONResponse(grid1_payload(symbol=symbol), headers=_NO_CACHE)
+
+
+_volatility_fetcher: DashboardFetcher | None = None
+
+
+def _scan_fetcher() -> DashboardFetcher:
+    """Общий read-only клиент для скана волатильности."""
+    global _volatility_fetcher
+    if _volatility_fetcher is None:
+        _volatility_fetcher = DashboardFetcher(api_key="", api_secret="")
+    return _volatility_fetcher
+
+
+async def api_volatility(request: Request) -> JSONResponse:
+    """Последний результат скана волатильности."""
+    return JSONResponse(volatility_scan.last(), headers=_NO_CACHE)
+
+
+async def api_volatility_scan(request: Request) -> JSONResponse:
+    """Запустить скан волатильности (топ монет по размаху 1m-свечи)."""
+    try:
+        payload = await volatility_scan.scan_locked(_scan_fetcher())
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("скан волатильности")
+        return JSONResponse(
+            {"ok": False, "error": f"скан не удался: {exc}"},
+            status_code=502,
+        )
+    return JSONResponse(payload, headers=_NO_CACHE)
 
 
 async def api_grid1_mode(request: Request) -> JSONResponse:
@@ -1092,6 +1124,8 @@ def create_app() -> Starlette:
         Route("/api/fast01", api_fast01),
         Route("/api/grid1", api_grid1),
         Route("/api/grid1/mode", api_grid1_mode, methods=["POST"]),
+        Route("/api/volatility", api_volatility),
+        Route("/api/volatility/scan", api_volatility_scan, methods=["POST"]),
         Route("/api/scan", api_scan_all, methods=["POST"]),
         Route("/api/scan/{name}", api_scan_one, methods=["POST"]),
         Route("/api/scan/{name}/stop", api_scan_stop, methods=["POST"]),

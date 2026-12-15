@@ -100,7 +100,14 @@ _robots_cache: list[str] | None = None
 
 # Роботы, которые торгуют несколько символов ОДНИМ процессом (SYMBOL_LIST).
 # Их нельзя запускать «процесс на символ»: каждый процесс взял бы весь список.
-MULTI_SYMBOL_ROBOTS = {"robot_fast01", "robot_grid1"}
+MULTI_SYMBOL_ROBOTS = {"robot_fast01"}
+# Ключ реестра процессов для мульти-робота (один процесс на весь список).
+MULTI_KEY = "*"
+
+
+def is_multi_symbol(robot_name: str) -> bool:
+    """Торгует ли робот весь список монет одним процессом."""
+    return robot_name in MULTI_SYMBOL_ROBOTS
 
 
 def get_available_robots() -> list[str]:
@@ -108,16 +115,32 @@ def get_available_robots() -> list[str]:
     global _robots_cache
     if _robots_cache is None:
         _robots_cache = sorted(
-            p.name
-            for p in PROJECT_ROOT.glob("robot_*")
-            if p.name not in MULTI_SYMBOL_ROBOTS
+            p.name for p in PROJECT_ROOT.glob("robot_*") if (p / "main.py").exists()
         )
     return _robots_cache
 
 
+def _env_symbol_list(robot_name: str) -> list[str]:
+    """``SYMBOL_LIST`` из ``.env`` робота (для мульти-роботов)."""
+    env_file = PROJECT_ROOT / robot_name / ".env"
+    if not env_file.exists():
+        return []
+    try:
+        raw = dotenv_values(env_file)
+    except OSError:
+        return []
+    value = str(raw.get("SYMBOL_LIST") or "").strip()
+    return [item.strip().upper() for item in value.split(",") if item.strip()]
+
+
 def get_robot_symbols(robot_name: str) -> list[str]:
     """Список торгуемых монет робота."""
-    return RobotCoins.load().symbols_for(robot_name)
+    symbols = RobotCoins.load().symbols_for(robot_name)
+    if symbols:
+        return symbols
+    if is_multi_symbol(robot_name):
+        return _env_symbol_list(robot_name)
+    return symbols
 
 
 def _read_procs(robot_name: str) -> dict[str, int]:
@@ -234,6 +257,12 @@ def _symbol_env(robot_name: str, symbol: str) -> dict[str, str]:
         robot_name,
         symbol,
     )
+    if raw.get("JSONL_FILE"):
+        env["JSONL_FILE"] = _per_symbol_path(str(raw["JSONL_FILE"]), robot_name, symbol)
+    if raw.get("CONTROL_FILE"):
+        env["CONTROL_FILE"] = _per_symbol_path(
+            str(raw["CONTROL_FILE"]), robot_name, symbol
+        )
     return env
 
 
@@ -258,6 +287,47 @@ def _spawn(robot_name: str, symbol: str) -> int:
             stderr=stderr,
         )
     return proc.pid
+
+
+def _multi_env(robot_name: str, symbols: list[str]) -> dict[str, str]:
+    """Окружение мульти-робота: весь список монет в ``SYMBOL_LIST``."""
+    env = os.environ.copy()
+    env["SYMBOL_LIST"] = ",".join(symbols)
+    return env
+
+
+def _spawn_multi(robot_name: str, symbols: list[str]) -> int:
+    """Запустить один процесс мульти-робота на весь список монет."""
+    log_dir = PROJECT_ROOT / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    stderr_path = log_dir / f"{robot_name}_all.stderr.log"
+    with stderr_path.open("ab") as stderr:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", f"{robot_name}.main"],
+            cwd=str(PROJECT_ROOT),
+            env=_multi_env(robot_name, symbols),
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            stdout=subprocess.DEVNULL,
+            stderr=stderr,
+        )
+    return proc.pid
+
+
+def _start_multi(robot_name: str, symbols: list[str]) -> tuple[bool, str]:
+    """Запустить мульти-робота одним процессом."""
+    with _STATE_LOCK:
+        procs = _read_procs(robot_name)
+        pid = procs.get(MULTI_KEY)
+        if pid and is_running(pid):
+            return True, f"Робот {robot_name} уже работает"
+        try:
+            procs = {MULTI_KEY: _spawn_multi(robot_name, symbols)}
+        except (OSError, ValueError) as exc:
+            return False, f"Ошибка запуска: {exc}"
+        _write_procs(robot_name, procs)
+        _write_legacy_pid(robot_name, procs)
+    logger.info("Мульти-робот %s запущен: %s", robot_name, ", ".join(symbols))
+    return True, f"Робот {robot_name} запущен: {', '.join(symbols)}"
 
 
 def _write_legacy_pid(robot_name: str, procs: dict[str, int]) -> None:
@@ -360,6 +430,9 @@ def start_robot(robot_name: str) -> tuple[bool, str]:
     symbols = get_robot_symbols(robot_name)
     if not symbols:
         return False, f"У робота {robot_name} не выбраны монеты"
+
+    if is_multi_symbol(robot_name):
+        return _start_multi(robot_name, symbols)
 
     start_stagger_worker()
     with _STATE_LOCK:
@@ -479,6 +552,23 @@ def set_robot_symbols(robot_name: str, symbols: list[str]) -> tuple[bool, str]:
     old = coins.symbols_for(robot_name)
     coins.set(robot_name, normalized)
 
+    if is_multi_symbol(robot_name):
+        procs = _read_procs(robot_name)
+        pid = procs.get(MULTI_KEY)
+        running = bool(pid and is_running(pid))
+        if running:
+            stop_robot(robot_name)
+        if normalized and running:
+            ok, message = start_robot(robot_name)
+            if not ok:
+                return ok, message
+        if not normalized:
+            return True, f"Монеты робота {robot_name} сохранены: —"
+        return True, (
+            f"Монеты робота {robot_name} сохранены: {', '.join(normalized)}"
+            + (" (процесс перезапущен)" if running else "")
+        )
+
     with _STATE_LOCK:
         procs = _read_procs(robot_name)
         running = {sym: pid for sym, pid in procs.items() if is_running(pid)}
@@ -557,12 +647,18 @@ def get_robot_status(robot_name: str) -> RobotStatus:
         _write_legacy_pid(robot_name, alive)
     else:
         pidfile_for(robot_name).unlink(missing_ok=True)
+    pid = next(iter(alive.values()), None)
+    symbol_pids = (
+        {symbol: pid for symbol in symbols if pid is not None}
+        if is_multi_symbol(robot_name)
+        else alive
+    )
     return RobotStatus(
         name=robot_name,
         running=bool(alive),
-        pid=next(iter(alive.values()), None),
+        pid=pid,
         symbols=symbols,
-        symbol_pids=alive,
+        symbol_pids=symbol_pids,
     )
 
 

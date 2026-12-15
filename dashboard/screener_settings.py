@@ -258,6 +258,10 @@ SCREENER_NOTES: dict[str, str] = {
         "Изменения подхватятся после перезапуска GRID1; режим направления "
         "можно менять кнопками на вкладке без перезапуска."
     ),
+    "volatility": (
+        "Скан идёт по 1m-свечам: средний размах (high−low)/close. "
+        "Проценты вводятся как 0.3 = 0.3%. Применится к следующему скану."
+    ),
 }
 
 
@@ -265,6 +269,7 @@ SCREENER_NOTES: dict[str, str] = {
 EXTRA_ENV_DIRS: dict[str, str] = {
     "fast01": "robot_fast01",
     "grid1": "robot_grid1",
+    "volatility": "bot_screener_volatility",
 }
 
 
@@ -451,6 +456,23 @@ SCREENER_FIELDS["grid1"] = (
     EnvField("DRY_RUN", "DRY_RUN (без реальных ордеров)", "bool", "true"),
     EnvField("TESTNET", "TESTNET", "bool", "true"),
     EnvField("POLL_SEC", "Интервал опроса (сек)", "number", "5", 1, 60),
+)
+
+
+SCREENER_FIELDS["volatility"] = (
+    EnvField(
+        "MIN_24H_VOLUME_USD",
+        "Мин. оборот 24ч ($)",
+        "number",
+        "5000000",
+        0,
+        1e10,
+    ),
+    _pct("MAX_SPREAD_PCT", "Макс. спред (%)", "0.15", 0, 5),
+    _pct("MIN_RANGE_PCT", "Мин. размах 1m свечи (%)", "0.3", 0, 20),
+    _pct("MAX_RANGE_PCT", "Макс. размах 1m свечи (%)", "5", 0, 50),
+    EnvField("CANDLES", "Свечей для среднего", "int", "15", 1, 200),
+    EnvField("TOP_N", "Проверять топ монет по обороту", "int", "40", 1, 200),
 )
 
 
