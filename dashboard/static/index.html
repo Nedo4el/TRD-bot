@@ -521,6 +521,7 @@
       <button class="tab-btn" data-tab="poc">POC-сигналы</button>
       <button class="tab-btn" data-tab="fast01">Fast01</button>
       <button class="tab-btn" data-tab="grid1">GRID1</button>
+      <button class="tab-btn" data-tab="volatility">Волатильность</button>
       <button class="tab-btn" data-tab="robots">Роботы</button>
       <button class="tab-btn" data-tab="hold">Почему ждёт</button>
       <button class="tab-btn" data-tab="positions">Позиции</button>
@@ -1136,6 +1137,7 @@
     <div class="scr-bar">
       <button data-refresh="fast01">Обновить</button>
       <button data-settings="fast01">⚙ Настройки</button>
+      <button id="fast01Coins" title="Добавить/убрать монеты Fast01">＋ Монеты</button>
       <span class="muted scr-meta" id="fast01Updated">—</span>
     </div>
     <div class="settings-panel env-panel" data-env-panel="fast01"></div>
@@ -1200,6 +1202,7 @@
     <div class="scr-bar">
       <button data-refresh="grid1">Обновить</button>
       <button data-settings="grid1">⚙ Настройки</button>
+      <button id="grid1Coins" title="Добавить/убрать монеты GRID1">＋ Монеты</button>
       <span class="muted scr-meta" id="grid1Updated">—</span>
     </div>
     <div class="settings-panel env-panel" data-env-panel="grid1"></div>
@@ -1216,7 +1219,29 @@
     <div class="stats" id="grid1Stats"></div>
 
     <h3 style="margin: 18px 0 8px; font-size: 13px; color: var(--muted);
-        text-transform: uppercase; letter-spacing: .6px;">Уровни и ордера</h3>
+        text-transform: uppercase; letter-spacing: .6px;">Монеты сетки</h3>
+    <div class="table-wrap" style="max-height: 34vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Режим</th><th>Цена</th><th>Диапазон</th>
+            <th>Ордеров</th><th>Нетто</th><th>Прибыль $</th><th>Комиссии $</th>
+            <th>Статус</th>
+          </tr>
+        </thead>
+        <tbody id="grid1BySymbol">
+          <tr><td colspan="9" class="empty">Сетки не запущены</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin: 18px 0 8px; font-size: 13px; color: var(--muted);
+        text-transform: uppercase; letter-spacing: .6px;">
+      Уровни и ордера — <span id="grid1GridSymbol" style="color: var(--accent);">—</span>
+      <select id="grid1Symbol" title="Какую сетку показать"
+        style="margin-left: 8px; background: var(--panel-2); color: var(--text);
+        border: 1px solid var(--border); border-radius: 7px; padding: 3px 8px;"></select>
+    </h3>
     <div class="table-wrap" style="max-height: 45vh;">
       <table>
         <thead>
@@ -1247,9 +1272,53 @@
       </table>
     </div>
     <div class="muted" style="margin-top: 6px; font-size: 12px;">
-      Данные из <code>logs/grid.jsonl</code> и <code>data/grid1_state.json</code>.
+      Данные из <code>logs/grid.jsonl</code> и state-файлов
+      <code>data/grid1_state_*.json</code> (каждая монета — свой процесс).
       Кнопки режима работают на лету (через control-файл), настройки —
       из <code>robot_grid1/.env</code> после перезапуска робота.
+    </div>
+  </div>
+
+  <!-- ==================== ВОЛАТИЛЬНОСТЬ ==================== -->
+  <div class="tab-content" id="contentVolatility" data-tab="volatility">
+    <h2>Волатильность — размах 1m-свечей</h2>
+    <div class="scr-bar">
+      <button class="primary" id="volatilityScan">Сканировать</button>
+      <button id="volatilityRefresh">Обновить</button>
+      <button data-settings="volatility">⚙ Настройки</button>
+      <span class="muted scr-meta" id="volatilityMeta">—</span>
+    </div>
+    <div class="settings-panel env-panel" data-env-panel="volatility"></div>
+
+    <div class="stats">
+      <div class="stat"><div class="label">Монет в списке</div>
+        <div class="value" id="volCount">—</div></div>
+      <div class="stat"><div class="label">Проверено</div>
+        <div class="value" id="volScanned">—</div></div>
+      <div class="stat"><div class="label">Макс. размах</div>
+        <div class="value green" id="volTop">—</div></div>
+      <div class="stat"><div class="label">Обновлено</div>
+        <div class="value" style="font-size:16px" id="volUpdated">—</div></div>
+    </div>
+
+    <div class="table-wrap" style="max-height: 70vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Размах 1m</th><th>Макс. размах</th>
+            <th>Спред</th><th>Δ24ч</th><th>Оборот 24ч</th><th>Цена</th>
+            <th>В робота</th>
+          </tr>
+        </thead>
+        <tbody id="volRows">
+          <tr><td colspan="8" class="empty">Нажмите «Сканировать»</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Средний размах 1m-свечи <code>(high − low) / close</code> за последние
+      N свечей. «＋ GRID1» / «＋ Fast01» добавляют монету в список робота
+      (робот подхватит после перезапуска процесса).
     </div>
   </div>
 
@@ -2234,6 +2303,7 @@ const SCREENER_TITLES = {
   yrovni: "POC-сигналы",
   fast01: "Fast01 — скальпер",
   grid1: "GRID1 — сеточный робот",
+  volatility: "Волатильность",
 };
 
 function envFieldHtml(field) {
@@ -3430,9 +3500,13 @@ function renderFast01(data) {
 }
 
 // ==================== GRID1 ====================
-async function loadGrid1() {
+let grid1Selected = "";
+
+async function loadGrid1(symbol) {
   try {
-    const res = await fetch("/api/grid1", { cache: "no-store" });
+    if (symbol !== undefined) grid1Selected = symbol || "";
+    const qs = grid1Selected ? "?symbol=" + encodeURIComponent(grid1Selected) : "";
+    const res = await fetch("/api/grid1" + qs, { cache: "no-store" });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || "ошибка GRID1");
@@ -3447,12 +3521,14 @@ function renderGrid1(data) {
   $("grid1Updated").textContent = s.updated_at
     ? "обновлено " + fmtClock(s.updated_at)
     : "робот ещё не запускался";
+  const symbols = s.symbols || [];
   $("grid1ModeNow").textContent = "режим: " + (s.mode || "—")
+    + (symbols.length > 1 ? ` · монет: ${symbols.length}` : "")
     + (s.halted ? " · ОСТАНОВЛЕН" : "") + (s.dry_run ? " · DRY_RUN" : "");
 
   const pnlCls = (s.profit_usd || 0) >= 0 ? "green" : "red";
   const cards = [
-    ["Монета", s.symbol || "—"],
+    ["Сеток", symbols.length || 0],
     ["Цена", fmtPrice(s.price)],
     ["Диапазон", fmtPrice(s.lower) + " – " + fmtPrice(s.upper)],
     ["Ордеров", s.pending_orders ?? 0],
@@ -3470,16 +3546,44 @@ function renderGrid1(data) {
       <div class="value ${cls || ""}">${esc(String(value))}</div></div>`
   ).join("");
 
+  const rows = data.by_symbol || [];
+  $("grid1BySymbol").innerHTML = rows.length
+    ? rows.map((r) => {
+        const cls = r.realized_usd >= 0 ? "chg-up" : "chg-dn";
+        return `<tr>
+          <td><b>${esc(r.symbol)}</b></td>
+          <td class="muted">${esc(r.mode || "")}</td>
+          <td>${fmtPrice(r.price)}</td>
+          <td>${fmtPrice(r.lower)} – ${fmtPrice(r.upper)}</td>
+          <td>${r.pending_orders ?? 0}</td>
+          <td>${fmtQty(r.net_qty)}</td>
+          <td class="${cls}">${fastMoney(r.realized_usd)}</td>
+          <td>${fastMoney(r.fees_usd)}</td>
+          <td>${r.halted ? '<span class="badge off">СТОП</span>' : "ok"}</td>
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="9" class="empty">Сетки не запущены</td></tr>`;
+
+  const select = $("grid1Symbol");
+  const current = (data.grid && data.grid.symbol) || "";
+  select.innerHTML = rows.length
+    ? rows.map((r) =>
+        `<option value="${esc(r.symbol)}" ${r.symbol === current ? "selected" : ""}>${esc(r.symbol)}</option>`
+      ).join("")
+    : "";
+  select.style.display = rows.length > 1 ? "" : "none";
+  $("grid1GridSymbol").textContent = current || "—";
+
   const levels = (data.grid && data.grid.levels) || [];
   const pending = (data.grid && data.grid.pending) || [];
   $("grid1Levels").innerHTML = levels.length
     ? levels.map((price, idx) => {
-        const rows = pending.filter((p) => p.level_idx === idx);
-        if (!rows.length) {
+        const active = pending.filter((p) => p.level_idx === idx);
+        if (!active.length) {
           return `<tr><td>${idx}</td><td>${fmtPrice(price)}</td>
             <td class="muted">—</td><td>—</td><td>—</td><td>—</td></tr>`;
         }
-        return rows.map((p) => {
+        return active.map((p) => {
           const isBuy = p.side === "Buy";
           return `<tr><td>${idx}</td><td>${fmtPrice(price)}</td>
             <td><span class="badge ${isBuy ? "LONG" : "SHORT"}">${isBuy ? "BUY" : "SELL"}</span></td>
@@ -3524,6 +3628,71 @@ async function setGridMode(mode) {
   }
 }
 
+// ==================== Волатильность ====================
+async function loadVolatility() {
+  try {
+    const res = await fetch("/api/volatility", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    renderVolatility(await res.json());
+  } catch (err) {
+    $("volatilityMeta").textContent = "нет связи: " + err.message;
+  }
+}
+
+async function scanVolatility() {
+  $("volatilityMeta").textContent = "скан идёт… (до 10 сек)";
+  $("volatilityScan").disabled = true;
+  try {
+    const res = await fetch("/api/volatility/scan", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    renderVolatility(data);
+    toast(`Скан готов: ${data.items.length} монет из ${data.scanned} проверенных`);
+  } catch (err) {
+    toast("Скан не удался: " + err.message, true);
+    $("volatilityMeta").textContent = "ошибка скана";
+  } finally {
+    $("volatilityScan").disabled = false;
+  }
+}
+
+function renderVolatility(data) {
+  const items = data.items || [];
+  $("volatilityMeta").textContent = data.updated_at
+    ? "обновлено " + fmtClock(data.updated_at) + " (проверено " + (data.scanned || 0) + ")"
+    : "ещё не сканировали";
+  $("volCount").textContent = items.length;
+  $("volScanned").textContent = data.scanned ?? "—";
+  $("volTop").textContent = items.length
+    ? (items[0].range_pct || 0).toFixed(2) + "%"
+    : "—";
+  $("volUpdated").textContent = data.updated_at ? fmtClock(data.updated_at) : "—";
+
+  $("volRows").innerHTML = items.length
+    ? items.map((item) => {
+        const chg = Number(item.change_24h_pct || 0);
+        const cls = chg > 0 ? "chg-up" : (chg < 0 ? "chg-dn" : "");
+        return `<tr>
+          <td><b>${esc(item.symbol)}</b></td>
+          <td class="chg-up">${(item.range_pct || 0).toFixed(2)}%</td>
+          <td class="muted">${(item.max_range_pct || 0).toFixed(2)}%</td>
+          <td>${(item.spread_pct || 0).toFixed(3)}%</td>
+          <td class="${cls}">${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%</td>
+          <td>${fastMoney(item.turnover_24h)}</td>
+          <td>${fmtPrice(item.price)}</td>
+          <td>
+            <button data-vol-add="robot_grid1" data-symbol="${esc(item.symbol)}">＋ GRID1</button>
+            <button data-vol-add="robot_fast01" data-symbol="${esc(item.symbol)}">＋ Fast01</button>
+          </td>
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="8" class="empty">Нет монет в окне — проверьте настройки</td></tr>`;
+
+  $("volRows").querySelectorAll("[data-vol-add]").forEach((btn) => {
+    btn.addEventListener("click", () => addSymbolToRobot(btn.dataset.volAdd, btn.dataset.symbol));
+  });
+}
+
 const TAB_LOADERS = {
   all: load,
   impulse: loadImpulseTabSettings,
@@ -3536,6 +3705,7 @@ const TAB_LOADERS = {
   poc: () => { loadPocLevels(); loadPocSignals(); switchPocSubTab("all"); },
   fast01: loadFast01,
   grid1: loadGrid1,
+  volatility: loadVolatility,
   robots: () => { loadRobots(); switchRobotSubTab("robots"); },
   hold: () => switchHoldRobot(holdRobot),
   positions: loadPositions,
@@ -3596,6 +3766,11 @@ document.querySelectorAll("[data-hold-robot]").forEach((btn) => {
   btn.addEventListener("click", () => switchHoldRobot(btn.dataset.holdRobot));
 });
 $("addCoinBtn").addEventListener("click", () => openCoinsModal(""));
+$("grid1Coins").addEventListener("click", () => openCoinsModal("robot_grid1"));
+$("fast01Coins").addEventListener("click", () => openCoinsModal("robot_fast01"));
+$("grid1Symbol").addEventListener("change", () => loadGrid1($("grid1Symbol").value));
+$("volatilityScan").addEventListener("click", scanVolatility);
+$("volatilityRefresh").addEventListener("click", loadVolatility);
 $("coinsRobotSelect").addEventListener("change", () => {
   switchCoinsRobot($("coinsRobotSelect").value);
 });

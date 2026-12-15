@@ -52,8 +52,8 @@ class GridConfig(BaseModel):
     testnet: bool = Field(default_factory=lambda: _env_bool("TESTNET", True))
     dry_run: bool = Field(default_factory=lambda: _env_bool("DRY_RUN", True))
     category: str = Field(default_factory=lambda: os.getenv("CATEGORY", "linear"))
-    # "AUTO" — выбрать монету сканом волатильности на старте
-    symbol: str = Field(default_factory=lambda: os.getenv("SYMBOL", "SOLUSDT"))
+    # "" или "AUTO" — выбрать монету сканом волатильности на старте
+    symbol: str = Field(default_factory=lambda: os.getenv("SYMBOL", ""))
     deposit_usd: float = Field(default_factory=lambda: _env_float("DEPOSIT_USD", 100.0))
     leverage: float = Field(default_factory=lambda: _env_float("LEVERAGE", 2.0))
     margin_mode: str = Field(

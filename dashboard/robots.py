@@ -555,10 +555,10 @@ def set_robot_symbols(robot_name: str, symbols: list[str]) -> tuple[bool, str]:
     if is_multi_symbol(robot_name):
         procs = _read_procs(robot_name)
         pid = procs.get(MULTI_KEY)
-        running = bool(pid and is_running(pid))
-        if running:
+        running_now = bool(pid and is_running(pid))
+        if running_now:
             stop_robot(robot_name)
-        if normalized and running:
+        if normalized and running_now:
             ok, message = start_robot(robot_name)
             if not ok:
                 return ok, message
@@ -566,7 +566,7 @@ def set_robot_symbols(robot_name: str, symbols: list[str]) -> tuple[bool, str]:
             return True, f"Монеты робота {robot_name} сохранены: —"
         return True, (
             f"Монеты робота {robot_name} сохранены: {', '.join(normalized)}"
-            + (" (процесс перезапущен)" if running else "")
+            + (" (процесс перезапущен)" if running_now else "")
         )
 
     with _STATE_LOCK:
@@ -647,16 +647,16 @@ def get_robot_status(robot_name: str) -> RobotStatus:
         _write_legacy_pid(robot_name, alive)
     else:
         pidfile_for(robot_name).unlink(missing_ok=True)
-    pid = next(iter(alive.values()), None)
+    first_pid = next(iter(alive.values()), None)
     symbol_pids = (
-        {symbol: pid for symbol in symbols if pid is not None}
+        {symbol: first_pid for symbol in symbols if first_pid is not None}
         if is_multi_symbol(robot_name)
         else alive
     )
     return RobotStatus(
         name=robot_name,
         running=bool(alive),
-        pid=pid,
+        pid=first_pid,
         symbols=symbols,
         symbol_pids=symbol_pids,
     )

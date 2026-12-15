@@ -16,9 +16,12 @@
   1m-свечей в окне `MIN_ATR_PCT..MAX_ATR_PCT`, самая волатильная.
 - Дашборд: вкладка **GRID1** (`dashboard/grid1.py`, `GET /api/grid1`),
   настройки `.env` через ⚙ (как у Fast01), таблица уровней и событий.
-- `robot_grid1` исключён из «процесс на символ» (`MULTI_SYMBOL_ROBOTS`).
-- Тесты: `tests/test_robot_grid1.py` (15) + `tests/test_dashboard_grid1.py` (4).
-- Живой DRY_RUN на SOLUSDT: сетка 5% (54.40–57.18), 10 ордеров, state пишется.
+- `robot_grid1` работает процессом **на символ** (не `MULTI_SYMBOL_ROBOTS`):
+  дашборд подставляет `SYMBOL`, `STATE_FILE`, `LOG_FILE`, `JSONL_FILE`,
+  `CONTROL_FILE` пер-символьно; вкладка GRID1 агрегирует все state-файлы.
+- Тесты: `tests/test_robot_grid1.py`, `tests/test_dashboard_grid1.py`,
+  `tests/test_robots_multi.py`, `tests/test_dashboard_volatility.py`.
+- Живой DRY_RUN: сетка 5%, 10 ордеров, state пишется.
 
 ## Принятые решения
 

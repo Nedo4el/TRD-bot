@@ -16,7 +16,7 @@ from core.config import load_bot_env
 
 BOT_DIR = Path(__file__).resolve().parent
 
-DEFAULT_SYMBOLS = ["SOLUSDT", "AVAXUSDT", "DOGEUSDT", "LINKUSDT", "POLUSDT"]
+DEFAULT_SYMBOLS = ["AVAXUSDT", "DOGEUSDT", "LINKUSDT", "POLUSDT"]
 
 # Делистинг/переименование на Bybit: старый тикер → актуальный.
 SYMBOL_ALIASES = {"MATICUSDT": "POLUSDT"}

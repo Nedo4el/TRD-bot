@@ -304,16 +304,22 @@ uv run pytest
 | Защита | `STOP_LOSS_PCT=0.15` за границей, `MAX_HOLD_HOURS=72` |
 | Пересборка | `REGRID_AFTER_HOURS=24` + `REGRID_OUT_PCT=0.05`, только без позиции |
 | Издержки | `FEE_PCT=0.00055` на сторону; круг 0.5% → чистыми ≈0.39% |
-| Символ | `SYMBOL=SOLUSDT` или `AUTO` (скан размаха 1m-свечей) |
+| Символ | `SYMBOL` пусто/`AUTO` — скан размаха 1m-свечей на старте |
 
-- Код: `robot_grid1/{config,strategy,scan,bot,main,jsonl_log}.py`;
-  журнал `logs/grid.jsonl`, state `data/grid1_state.json`,
-  команды режима — `data/grid1_control.json`.
+- Код: `robot_grid1/{config,strategy,scan,bot,main,jsonl_log}.py`.
+- Процесс **на символ** (не `MULTI_SYMBOL_ROBOTS`): дашборд запускает по
+  процессу на монету, `_symbol_env` подставляет `SYMBOL`, `STATE_FILE`,
+  `LOG_FILE`, `JSONL_FILE`, `CONTROL_FILE` пер-символьно
+  (`data/grid1_state_<SYM>.json`, `logs/grid_<SYM>.jsonl`).
 - Дашборд: вкладка **GRID1** (`dashboard/grid1.py`, `GET /api/grid1`,
-  `POST /api/grid1/mode`), настройки ⚙ пишут `robot_grid1/.env`.
-- `robot_grid1` в `MULTI_SYMBOL_ROBOTS` (один процесс, один символ).
-- Скан волатильности — внутри робота (`scan.py`), отдельный скринер не нужен:
-  существующий «Импульс» ловит движения (pump ≥ N%), а не средний размах свечи.
-- Тесты: `tests/test_robot_grid1.py`, `tests/test_dashboard_grid1.py`.
-- Проверки на момент записи: `pytest` 710 passed, ruff/mypy по новым файлам чисто.
+  `POST /api/grid1/mode`), агрегирует все state-файлы, режим пишется
+  control-файлом на каждый процесс; настройки ⚙ пишут `robot_grid1/.env`.
+- Скан волатильности — внутри робота (`scan.py`); для ручного выбора монет
+  есть вкладка **«Волатильность»** (`dashboard/volatility.py`,
+  `GET /api/volatility`, `POST /api/volatility/scan`,
+  настройки `bot_screener_volatility/.env`) — кнопки «＋ GRID1/Fast01»
+  добавляют монету в список робота.
+- Тесты: `tests/test_robot_grid1.py`, `tests/test_dashboard_grid1.py`,
+  `tests/test_dashboard_volatility.py`, `tests/test_robots_multi.py`.
+- Проверки на момент записи: `pytest` 719 passed, ruff/mypy чисто.
 

@@ -42,7 +42,7 @@ class VolatilitySettings:
 
     min_24h_volume_usd: float = 5_000_000.0
     max_spread_pct: float = 0.0015
-    min_range_pct: float = 0.003
+    min_range_pct: float = 0.0015
     max_range_pct: float = 0.05
     candles: int = 15
     top_n: int = 40
@@ -71,7 +71,7 @@ def load_settings() -> VolatilitySettings:
     return VolatilitySettings(
         min_24h_volume_usd=_float(raw, "MIN_24H_VOLUME_USD", 5_000_000.0),
         max_spread_pct=_float(raw, "MAX_SPREAD_PCT", 0.0015),
-        min_range_pct=_float(raw, "MIN_RANGE_PCT", 0.003),
+        min_range_pct=_float(raw, "MIN_RANGE_PCT", 0.0015),
         max_range_pct=_float(raw, "MAX_RANGE_PCT", 0.05),
         candles=max(1, _int(raw, "CANDLES", 15)),
         top_n=max(1, _int(raw, "TOP_N", 40)),
@@ -140,9 +140,7 @@ async def scan(
         if _spread_pct(row) > cfg.max_spread_pct:
             continue
         candidates.append(row)
-    candidates.sort(
-        key=lambda item: float(item.get("turnover24h") or 0), reverse=True
-    )
+    candidates.sort(key=lambda item: float(item.get("turnover24h") or 0), reverse=True)
     candidates = candidates[: cfg.top_n]
 
     items: list[dict[str, Any]] = []

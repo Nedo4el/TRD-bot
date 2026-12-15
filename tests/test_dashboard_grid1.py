@@ -100,3 +100,50 @@ def test_set_mode_rejects_unknown(
 
     with pytest.raises(ValueError):
         grid1.set_mode("both")
+
+
+def test_multi_states_aggregate_and_mode_targets(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bot_dir = tmp_path / "robot_grid1"
+    bot_dir.mkdir()
+    state_base = tmp_path / "grid1_state.json"
+    control_base = tmp_path / "grid1_control.json"
+    (bot_dir / ".env").write_text(
+        f"STATE_FILE={state_base.as_posix()}\nCONTROL_FILE={control_base.as_posix()}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(grid1, "BOT_DIR", bot_dir)
+
+    for symbol, realized in (("AAAUSDT", 1.0), ("BBBUSDT", 2.0)):
+        payload = _state(
+            symbol=symbol,
+            ledger={
+                "qty": 0.0,
+                "avg_price": 0.0,
+                "realized_usd": realized,
+                "fees_usd": 0.0,
+            },
+        )
+        (tmp_path / f"grid1_state_{symbol}.json").write_text(
+            json.dumps(payload), encoding="utf-8"
+        )
+
+    data = grid1.dashboard_payload(events=[])
+
+    assert {row["symbol"] for row in data["by_symbol"]} == {"AAAUSDT", "BBBUSDT"}
+    assert data["summary"]["realized_usd"] == pytest.approx(3.0)
+    assert data["summary"]["pending_orders"] == 4  # по 2 ордера в каждой сетке
+
+    selected = grid1.dashboard_payload(events=[], symbol="BBBUSDT")
+    assert selected["grid"]["symbol"] == "BBBUSDT"
+
+    result = grid1.set_mode("short", close=False)
+    assert result["targets"] == 2
+    for symbol in ("AAAUSDT", "BBBUSDT"):
+        saved = json.loads(
+            (tmp_path / f"grid1_control_{symbol}.json").read_text(encoding="utf-8")
+        )
+        assert saved["mode"] == "short"
+        assert saved["close"] is False

@@ -70,15 +70,21 @@ Get-Content logs/grid.jsonl -Tail 20
   скринером «Импульс», а не сеткой.
 - Результат скана пишется в журнал событием `SYMBOL_SCAN`.
 
-## Проверка на SOLUSDT
+## Проверка на выбранной монете
 
 ```powershell
-# 1. DRY_RUN=true, SYMBOL=SOLUSDT, DIRECTION_MODE=neutral
+# 1. DRY_RUN=true, DIRECTION_MODE=neutral; SYMBOL= (пусто) или AUTO — скан,
+#    либо SYMBOL=BTCUSDT из списка монет робота в дашборде
 uv run python robot_grid1/main.py
 # 2. через 10-15 секунд смотрим сетку и события
 Get-Content logs/grid.jsonl -Tail 30
 Get-Content data/grid1_state.json
 ```
+
+Из дашборда GRID1 работает процессом на каждую монету: state-файлы
+`data/grid1_state_<SYM>.json`, журналы `logs/grid_<SYM>.jsonl`.
+Список монет задаётся на вкладке **Роботы** / **GRID1** (кнопка «＋ Монеты»)
+или в скринере **«Волатильность»**.
 
 На вкладке **GRID1** дашборда: сводка (режим, диапазон, круги, прибыль,
 комиссии), таблица уровней с ордерами и лента событий.

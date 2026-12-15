@@ -21,6 +21,7 @@ from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from dashboard import tiger
+from dashboard import volatility as volatility_scan
 from dashboard.auto_scan import (
     INTERVALS as AUTO_INTERVALS,
 )
@@ -58,7 +59,6 @@ from dashboard.settings import AllCoinsSettings, ImpulseSettings
 from dashboard.store import SignalStore, now_iso
 from dashboard.symbols import SymbolsCache
 from dashboard.trade_store import TradeStore
-from dashboard import volatility as volatility_scan
 
 logger = logging.getLogger(__name__)
 
@@ -552,7 +552,7 @@ async def api_volatility_scan(request: Request) -> JSONResponse:
     """Запустить скан волатильности (топ монет по размаху 1m-свечи)."""
     try:
         payload = await volatility_scan.scan_locked(_scan_fetcher())
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.exception("скан волатильности")
         return JSONResponse(
             {"ok": False, "error": f"скан не удался: {exc}"},

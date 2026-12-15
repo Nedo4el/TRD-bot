@@ -68,26 +68,29 @@ def load_state() -> dict[str, Any]:
 
 
 def load_events(limit: int = MAX_EVENTS) -> list[dict[str, Any]]:
-    """Последние события журнала (битые строки пропускаются)."""
-    path = _path("JSONL_FILE", "logs/grid.jsonl")
-    if not path.exists():
-        return []
-    try:
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return []
+    """События всех процессов GRID1 (базовый и пофайловые журналы)."""
+    base = _path("JSONL_FILE", "logs/grid.jsonl")
+    paths = sorted(base.parent.glob(f"{base.stem}_*.jsonl"))
+    if base.exists():
+        paths.append(base)
     events: list[dict[str, Any]] = []
-    for line in lines[-limit:]:
-        line = line.strip()
-        if not line:
-            continue
+    for path in paths:
         try:
-            item = json.loads(line)
-        except json.JSONDecodeError:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
             continue
-        if isinstance(item, dict):
-            events.append(item)
-    return events
+        for line in lines[-limit:]:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(item, dict):
+                events.append(item)
+    events.sort(key=lambda item: str(item.get("ts") or ""))
+    return events[-limit:]
 
 
 def _round_trips(events: list[dict[str, Any]]) -> tuple[int, float, float]:
@@ -199,9 +202,7 @@ def dashboard_payload(
 
 def _stamp() -> str:
     return (
-        datetime.now(tz=UTC)
-        .isoformat(timespec="milliseconds")
-        .replace("+00:00", "Z")
+        datetime.now(tz=UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     )
 
 
@@ -218,9 +219,7 @@ def _control_paths() -> list[Path]:
             symbols = []
     if not symbols:
         return [base]
-    return [
-        base.with_name(f"{base.stem}_{symbol}{base.suffix}") for symbol in symbols
-    ]
+    return [base.with_name(f"{base.stem}_{symbol}{base.suffix}") for symbol in symbols]
 
 
 def set_mode(mode: str, close: bool | None = None) -> dict[str, Any]:

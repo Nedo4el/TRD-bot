@@ -164,7 +164,7 @@ class GridBot:
 
     async def _resolve_symbol(self) -> str:
         """Символ из конфига или выбор сканом волатильности."""
-        if self._symbol != "AUTO":
+        if self._symbol not in ("", "AUTO"):
             return self._symbol
         pick, picks = await find_volatile_symbol(self.client, self.cfg)
         self._log(
