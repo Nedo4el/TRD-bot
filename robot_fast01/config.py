@@ -91,6 +91,8 @@ class Fast01Config(BaseModel):
     rsi_short_max: float = Field(
         default_factory=lambda: _env_float("RSI_SHORT_MAX", 45)
     )
+    # false — RSI не участвует в сигнале (только EMA + направление свечи)
+    rsi_filter: bool = Field(default_factory=lambda: _env_bool("RSI_FILTER", True))
     signal_tf: str = Field(default_factory=lambda: os.getenv("SIGNAL_TF", "1"))
     kline_limit: int = Field(default_factory=lambda: _env_int("KLINE_LIMIT", 100))
 
@@ -109,6 +111,17 @@ class Fast01Config(BaseModel):
     # Per-symbol override: на неликвидах 1m-оборот можно поднять
     min_volume_overrides: dict[str, float] = Field(
         default_factory=lambda: _env_overrides("SYMBOL_MIN_VOLUME_USD"),
+    )
+    # Выключатели фильтров: false — фильтр не проверяется совсем
+    atr_filter: bool = Field(default_factory=lambda: _env_bool("ATR_FILTER", True))
+    spread_filter: bool = Field(
+        default_factory=lambda: _env_bool("SPREAD_FILTER", True)
+    )
+    volume_filter: bool = Field(
+        default_factory=lambda: _env_bool("VOLUME_FILTER", True)
+    )
+    volume_24h_filter: bool = Field(
+        default_factory=lambda: _env_bool("VOLUME_24H_FILTER", True)
     )
 
     # --- Риск ---

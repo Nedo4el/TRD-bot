@@ -159,6 +159,43 @@ def test_spread_too_wide() -> None:
     assert reason == "spread"
 
 
+def test_filter_toggles_disable_checks() -> None:
+    df = _indicators([100.0] * 40, high_pad=0.00001, low_pad=0.00001)
+    cfg = _cfg(
+        atr_filter=False,
+        spread_filter=False,
+        volume_filter=False,
+        volume_24h_filter=False,
+    )
+    reason = filter_reason(
+        cfg,
+        df,
+        spread_pct=0.5,
+        volume_usd=0.0,
+        turnover_24h=0.0,
+    )
+    assert reason is None
+
+
+def test_rsi_filter_toggle() -> None:
+    closes = [100 + i * 0.1 for i in range(40)]
+    df = calc_indicators(_df(closes), _cfg())
+    df.loc[df.index[-1], "rsi"] = 10.0  # RSI ниже порога LONG
+    assert generate_signal(_cfg(rsi_long_min=55), df) is None
+    assert generate_signal(_cfg(rsi_long_min=55, rsi_filter=False), df) == LONG
+
+
+def test_filter_env_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ATR_FILTER", "false")
+    monkeypatch.setenv("RSI_FILTER", "false")
+    monkeypatch.delenv("SPREAD_FILTER", raising=False)
+    cfg = Fast01Config()
+
+    assert cfg.atr_filter is False
+    assert cfg.rsi_filter is False
+    assert cfg.spread_filter is True
+
+
 # ======================= 6: MAX_CONCURRENT = 1 =======================
 
 

@@ -114,15 +114,17 @@ def filter_reason(
     atr_pct = _last(df, "atr_pct")
     if math.isnan(atr_pct):
         return NO_DATA
-    if atr_pct < cfg.min_atr_pct:
+    if cfg.atr_filter and atr_pct < cfg.min_atr_pct:
         return ATR_LOW
-    if atr_pct > cfg.max_atr_pct:
+    if cfg.atr_filter and atr_pct > cfg.max_atr_pct:
         return ATR_HIGH
-    if math.isnan(spread_pct) or spread_pct > cfg.max_spread_pct:
+    if cfg.spread_filter and (
+        math.isnan(spread_pct) or spread_pct > cfg.max_spread_pct
+    ):
         return SPREAD
-    if volume_usd < cfg.min_volume_usd_for(symbol):
+    if cfg.volume_filter and volume_usd < cfg.min_volume_usd_for(symbol):
         return VOLUME
-    if turnover_24h < cfg.min_24h_volume_usd:
+    if cfg.volume_24h_filter and turnover_24h < cfg.min_24h_volume_usd:
         return VOLUME_24H
     return None
 
@@ -135,6 +137,7 @@ def generate_signal(cfg: Fast01Config, df: pd.DataFrame) -> str | None:
 
     LONG:  EMA9 > EMA21, RSI(14) > 55, close > close[1].
     SHORT: EMA9 < EMA21, RSI(14) < 45, close < close[1].
+    При ``RSI_FILTER=false`` условия по RSI не проверяются.
     """
     if len(df) < 2:
         return None
@@ -144,12 +147,19 @@ def generate_signal(cfg: Fast01Config, df: pd.DataFrame) -> str | None:
     slow = float(row["ema_slow"])
     strength = float(row["rsi"])
     close = float(row["close"])
-    if any(math.isnan(value) for value in (fast, slow, strength)):
+    if any(math.isnan(value) for value in (fast, slow)):
+        return None
+    if cfg.rsi_filter and math.isnan(strength):
         return None
 
-    if fast > slow and strength > cfg.rsi_long_min and close > prev_close:
+    long_ok = fast > slow and close > prev_close
+    short_ok = fast < slow and close < prev_close
+    if cfg.rsi_filter:
+        long_ok = long_ok and strength > cfg.rsi_long_min
+        short_ok = short_ok and strength < cfg.rsi_short_max
+    if long_ok:
         return LONG
-    if fast < slow and strength < cfg.rsi_short_max and close < prev_close:
+    if short_ok:
         return SHORT
     return None
 

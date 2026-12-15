@@ -294,6 +294,13 @@ SCREENER_FIELDS["fast01"] = (
     EnvField("RSI_LONG_MIN", "RSI вход LONG >", "number", "55", 50, 100),
     EnvField("RSI_SHORT_MAX", "RSI вход SHORT <", "number", "45", 0, 50),
     EnvField(
+        "RSI_FILTER",
+        "Фильтр RSI (пороги входа)",
+        "bool",
+        "true",
+        help="Выкл. — сигнал только по EMA и направлению свечи",
+    ),
+    EnvField(
         "SIGNAL_TF",
         "Таймфрейм сигнала",
         "timeframe",
@@ -301,10 +308,20 @@ SCREENER_FIELDS["fast01"] = (
         choices=("1", "3", "5", "15"),
     ),
     # --- Фильтры ---
+    EnvField(
+        "ATR_FILTER",
+        "Фильтр волатильности (ATR)",
+        "bool",
+        "true",
+        help="Выкл. — MIN/MAX_ATR_PCT не проверяются",
+    ),
     _pct("MIN_ATR_PCT", "Мин. ATR (%), ниже — мёртвая монета", "0.2", 0, 10),
     _pct("MAX_ATR_PCT", "Макс. ATR (%), выше — слишком дёрганая", "1.5", 0, 20),
+    EnvField("SPREAD_FILTER", "Фильтр спреда", "bool", "true"),
     _pct("MAX_SPREAD_PCT", "Макс. спред (%)", "0.1", 0, 5),
+    EnvField("VOLUME_FILTER", "Фильтр объёма 1m", "bool", "true"),
     EnvField("MIN_VOLUME_USD", "Мин. объём 1m ($)", "number", "10000", 0, 1e9),
+    EnvField("VOLUME_24H_FILTER", "Фильтр оборота 24ч", "bool", "true"),
     EnvField(
         "MIN_24H_VOLUME_USD",
         "Мин. оборот 24ч ($)",

@@ -116,3 +116,11 @@ def test_fast01_settings_roundtrip(
     }
     shown = fields["STOP_PCT"].to_dict("0.005")
     assert shown["value"] == "0.5"
+    for toggle in (
+        "RSI_FILTER",
+        "ATR_FILTER",
+        "SPREAD_FILTER",
+        "VOLUME_FILTER",
+        "VOLUME_24H_FILTER",
+    ):
+        assert fields[toggle].kind == "bool"
