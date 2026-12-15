@@ -254,3 +254,37 @@ uv run pytest
   + `/api/screener-settings/{name}`; пишут только нужные ключи `.env`,
   комментарии сохраняются.
 - Проверки на момент записи: `pytest` 664 passed, JS/HTML сбалансированы.
+
+## robot_fast01 (Fast01) — скальпер 1m (запомнить, с 2026-12-14)
+
+| Параметр | Значение |
+|----------|----------|
+| Рынок | Bybit v5 linear, one-way, isolated |
+| Сигнал | закрытая 1m свеча: EMA 9/21 + RSI 14 + close vs close[1] |
+| Вход | LONG: EMA9>EMA21, RSI>55; SHORT: EMA9<EMA21, RSI<45 |
+| Правило | «одна свеча — одна сделка» на символ |
+| Размер | `equity × RISK_PER_TRADE / STOP_PCT`, ≤ `equity × LEVERAGE` |
+| Стоп | `STOP_PCT=0.003` (−0.3%) |
+| Тейк | `TAKE_PCT=0.01` (+1%), серверный лимит reduce-only |
+| Частичное | `PARTIAL_TAKE=true`, 50% на `PARTIAL_TAKE_PCT=0.005` |
+| Трейлинг | `TRAIL_PCT=0.003` после `TRAIL_ACTIVATE_PCT=0.005` |
+| Издержки | `TAKER_FEE_PCT=0.00055` + `SLIPPAGE_PCT=0.0002` (вход и выход) |
+| Фандинг | `FUNDING_AWARE=true`, окно `FUNDING_WINDOW_SEC=60` |
+| Дневной стоп | `DAILY_LOSS_PCT=0.10` от `equity_peak` (не `$3`, как раньше) |
+| Цены | WS (`WS_ENABLED`), REST — фолбэк при `WS_STALE_SEC=3` |
+| Символы | проверка на старте, алиас `MATICUSDT → POLUSDT` |
+
+- Код: `robot_fast01/{config,strategy,bot,main,ws_feed,jsonl_log}.py`;
+  тесты `tests/test_robot_fast01.py`, `tests/test_dashboard_fast01.py`.
+- Журнал сделок — `logs/scalper.jsonl` (net-PnL: с фи и слиппеджем).
+- Дашборд: вкладка **Fast01** (`dashboard/fast01.py`, `GET /api/fast01`) —
+  позиция, winrate, серии, PnL по монетам и последние сделки. Кнопка ⚙
+  правит `robot_fast01/.env` через `screener_settings` (`EXTRA_ENV_DIRS`,
+  тип поля `pct`: в `.env` доли, в UI проценты). Нужен перезапуск робота.
+- `robot_fast01` исключён из «процесс на символ» (`MULTI_SYMBOL_ROBOTS`):
+  один процесс торгует весь `SYMBOL_LIST`.
+- Экономика: издержки ≈0.15% notional на сделку; частичный выход на +0.5%
+  почти весь уходит в фи — при пересмотре параметров поднимать
+  `PARTIAL_TAKE_PCT` или отключать `PARTIAL_TAKE`.
+- Проверки на момент записи: `pytest` 688 passed, ruff/mypy по новым файлам чисто.
+
