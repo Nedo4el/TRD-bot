@@ -354,8 +354,10 @@
      @media (max-width: 900px) {
        .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
      }
-     .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin: 20px 0 0;
-        overflow-x: auto; scrollbar-width: thin; }
+     .tabs { display: flex; flex-wrap: wrap; gap: 0; border-bottom: 1px solid var(--border);
+       margin: 20px 0 0; overflow-x: hidden; }
+     /* Перенос на новую строку без ползунка: скринеры сверху, роботы ниже. */
+     .tabs-break { flex: 0 0 100%; height: 0; }
      .tab-btn { background: transparent; border: none; border-bottom: 2px solid transparent;
        color: var(--muted); padding: 12px 16px; font-size: 13px; font-weight: 600;
        cursor: pointer; transition: .2s; white-space: nowrap; }
@@ -519,9 +521,10 @@
       <button class="tab-btn" data-tab="streak">Серии свечей</button>
       <button class="tab-btn" data-tab="pump">Накопление</button>
       <button class="tab-btn" data-tab="poc">POC-сигналы</button>
+      <button class="tab-btn" data-tab="volatility">Волатильность</button>
+      <div class="tabs-break" aria-hidden="true"></div>
       <button class="tab-btn" data-tab="fast01">Fast01</button>
       <button class="tab-btn" data-tab="grid1">GRID1</button>
-      <button class="tab-btn" data-tab="volatility">Волатильность</button>
       <button class="tab-btn" data-tab="robots">Роботы</button>
       <button class="tab-btn" data-tab="hold">Почему ждёт</button>
       <button class="tab-btn" data-tab="positions">Позиции</button>
