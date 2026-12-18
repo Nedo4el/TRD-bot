@@ -355,9 +355,7 @@ class TapeScalper:
             cooldown_left=self._cooldown_left(name, moment),
         )
         mult = (
-            round(decision.multiplier, 3)
-            if math.isfinite(decision.multiplier)
-            else 0.0
+            round(decision.multiplier, 3) if math.isfinite(decision.multiplier) else 0.0
         )
         if decision.spike:
             self._log(
@@ -613,8 +611,12 @@ class TapeScalper:
     ) -> str | None:
         """Проверить стоп/тейк/трейлинг и закрыть позицию при срабатывании."""
         moment = self._clock() if now is None else now
-        px = float(price) if price is not None and price > 0 else self.last_price(
-            position.symbol,
+        px = (
+            float(price)
+            if price is not None and price > 0
+            else self.last_price(
+                position.symbol,
+            )
         )
         if px <= 0:
             return None

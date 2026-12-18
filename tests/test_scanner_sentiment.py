@@ -173,8 +173,11 @@ def test_run_once_logs_signals_for_symbols(tmp_path: Path) -> None:
     )
     signals = scanner.run_once()
     assert {s.symbol for s in signals} == {"SOL", "AVAX"}
-    records = [r for r in _lines(tmp_path / "sentiment.jsonl")
-               if r["event"] == "SENTIMENT_SIGNAL"]
+    records = [
+        r
+        for r in _lines(tmp_path / "sentiment.jsonl")
+        if r["event"] == "SENTIMENT_SIGNAL"
+    ]
     assert len(records) == 2
     assert {r["symbol"] for r in records} == {"SOL", "AVAX"}
     assert all("ts" in r and r["type"] == "SENTIMENT_DIVERGENCE" for r in records)
@@ -248,7 +251,11 @@ def test_bybit_momentum_provider_calculates_pct_and_caches() -> None:
     def fake_get(url: str, **kwargs: Any) -> dict[str, Any]:
         calls.append(kwargs)
         # Bybit отдаёт от новых к старым: close [0] — последняя, [-1] — старая
-        return {"result": {"list": [["0", "0", "0", "0", "110"], ["0", "0", "0", "0", "100"]]}}
+        return {
+            "result": {
+                "list": [["0", "0", "0", "0", "110"], ["0", "0", "0", "0", "100"]]
+            }
+        }
 
     now = [100.0]
     provider = BybitMomentumProvider(
@@ -280,7 +287,11 @@ def test_momentum_window_changes_interval() -> None:
 
     def fake_get(url: str, **kwargs: Any) -> dict[str, Any]:
         seen.append(kwargs["params"]["interval"])
-        return {"result": {"list": [["0", "0", "0", "0", "105"], ["0", "0", "0", "0", "100"]]}}
+        return {
+            "result": {
+                "list": [["0", "0", "0", "0", "105"], ["0", "0", "0", "0", "100"]]
+            }
+        }
 
     provider = BybitMomentumProvider(get_json=fake_get, clock=lambda: 1.0)
     for window in ("1h", "4h", "24h", "7d"):

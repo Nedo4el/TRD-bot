@@ -120,7 +120,9 @@ class TapeConfig(BaseModel):
 
     # --- Ограничения ---
     max_concurrent: int = Field(default_factory=lambda: _env_int("MAX_CONCURRENT", 1))
-    cooldown_sec: float = Field(default_factory=lambda: _env_float("COOLDOWN_SEC", 30.0))
+    cooldown_sec: float = Field(
+        default_factory=lambda: _env_float("COOLDOWN_SEC", 30.0)
+    )
     max_trades_per_day: int = Field(
         default_factory=lambda: _env_int("MAX_TRADES_PER_DAY", 50),
     )
@@ -164,7 +166,7 @@ class TapeConfig(BaseModel):
                 "SYMBOL_LIST пуст — укажите пары в robot_tape/.env, "
                 "например SYMBOL_LIST=SOLUSDT,AVAXUSDT",
             )
-        return v
+        return [s.strip().upper() for s in v if s.strip()]
 
     @field_validator("category")
     @classmethod
@@ -233,7 +235,9 @@ class TapeConfig(BaseModel):
     @classmethod
     def _max_concurrent_one(cls, v: int) -> int:
         if v != 1:
-            raise ValueError("MAX_CONCURRENT=1 — архитектура TapeScalper на одну позицию")
+            raise ValueError(
+                "MAX_CONCURRENT=1 — архитектура TapeScalper на одну позицию"
+            )
         return v
 
     @field_validator("max_trades_per_day", "atr_period", "kline_limit")

@@ -279,12 +279,10 @@ class OrderbookScanner:
 
         for (side, price), qty in current.items():
             key = (side, price)
-            order = book.tracked.get(key)
-            if order is None:
-                distance = (
-                    abs(book.mid - price) / book.mid if book.mid > 0 else 1.0
-                )
-                order = LargeOrder(
+            tracked_order = book.tracked.get(key)
+            if tracked_order is None:
+                distance = abs(book.mid - price) / book.mid if book.mid > 0 else 1.0
+                new_order = LargeOrder(
                     symbol=symbol,
                     side=side,
                     price=price,
@@ -294,11 +292,11 @@ class OrderbookScanner:
                     near_since=now if distance <= self.cfg.proximity_pct else None,
                     peak_qty=qty,
                 )
-                book.tracked[key] = order
+                book.tracked[key] = new_order
             else:
-                order.qty = qty
-                order.last_seen = now
-                order.peak_qty = max(order.peak_qty, qty)
+                tracked_order.qty = qty
+                tracked_order.last_seen = now
+                tracked_order.peak_qty = max(tracked_order.peak_qty, qty)
         return signals
 
     def track_large_orders(self, symbol: str) -> list[LargeOrder]:
@@ -369,9 +367,7 @@ class OrderbookScanner:
             return None
         if order.side == SIDE_ASK and current_price >= order.price:
             return None
-        action = (
-            ACTION_BEARISH if order.side == SIDE_BID else ACTION_BULLISH
-        )
+        action = ACTION_BEARISH if order.side == SIDE_BID else ACTION_BULLISH
         return SpoofingSignal(
             ts=_iso_utc(moment),
             symbol=order.symbol,

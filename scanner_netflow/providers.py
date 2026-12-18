@@ -102,9 +102,9 @@ class MockNetflowProvider:
         if key in self._history:
             return list(self._history[key])
         rng = self._rng(key[0], key[1], "history")
-        return [round(rng.gauss(0.0, MOCK_STD_USD), 2) for _ in range(
-            MOCK_HISTORY_SIZE
-        )]
+        return [
+            round(rng.gauss(0.0, MOCK_STD_USD), 2) for _ in range(MOCK_HISTORY_SIZE)
+        ]
 
 
 def _http_get_json(
@@ -210,10 +210,7 @@ class CryptoQuantProvider:
         limit = self._limit(window)
         if window == "4h":
             hourly = self._raw_series(symbol, "1h", limit)
-            values = [
-                sum(hourly[i : i + 4])
-                for i in range(len(hourly) - 3)
-            ]
+            values = [sum(hourly[i : i + 4]) for i in range(len(hourly) - 3)]
         else:
             values = self._raw_series(symbol, window, limit)
         if not values:
@@ -258,7 +255,9 @@ class EtherscanNetflowProvider:
         self._api_key = api_key
         self._contracts = {k.upper(): v for k, v in token_contracts.items()}
         self._addresses = [a.lower() for a in exchange_addresses]
-        self._prices = {k.upper(): float(v) for k, v in token_prices.items()}
+        self._prices: dict[str, float] = {
+            k.upper(): float(v) for k, v in token_prices.items()
+        }
         self._base_url = base_url
         self._timeout = timeout
         self._get_json = get_json or _http_get_json
@@ -284,7 +283,7 @@ class EtherscanNetflowProvider:
         result = payload.get("result")
         if not isinstance(result, list):
             message = payload.get("message") or payload.get("result")
-            raise RuntimeError(f"Etherscan: {message}")
+            raise TypeError(f"Etherscan: {message}")
         return [row for row in result if isinstance(row, dict)]
 
     def _transfers(self, symbol: str) -> list[dict[str, Any]]:
@@ -302,7 +301,7 @@ class EtherscanNetflowProvider:
     def _usd_value(self, row: dict[str, Any], symbol: str) -> float:
         decimals = int(row.get("tokenDecimal") or 18)
         amount = int(row.get("value") or 0) / (10**decimals)
-        return amount * self._prices.get(symbol.upper(), 0.0)
+        return float(amount * self._prices.get(symbol.upper(), 0.0))
 
     def _signed_flow(self, row: dict[str, Any], symbol: str) -> float:
         """+приток на биржу, -отток с биржи."""

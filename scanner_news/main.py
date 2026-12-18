@@ -35,7 +35,9 @@ async def _run(once: bool) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="NewsScanner (OpenNews/CryptoPanic/RSS)")
+    parser = argparse.ArgumentParser(
+        description="NewsScanner (OpenNews/CryptoPanic/RSS)"
+    )
     parser.add_argument("--once", action="store_true", help="один проход и выход")
     args = parser.parse_args()
     try:

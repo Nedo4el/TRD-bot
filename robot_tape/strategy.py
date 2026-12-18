@@ -122,9 +122,7 @@ class TapeTracker:
 
     def sell_volume(self, now: float, window_sec: float) -> float:
         """Объём продаж (qty) за окно."""
-        return sum(
-            t.qty for t in self._in_window(now, window_sec) if t.side == "Sell"
-        )
+        return sum(t.qty for t in self._in_window(now, window_sec) if t.side == "Sell")
 
     def delta(self, now: float, window_sec: float) -> float:
         """Дельта buy_volume - sell_volume за окно."""
@@ -133,9 +131,7 @@ class TapeTracker:
     def last_price(self, now: float | None = None) -> float:
         """Последняя цена (0.0 — сделок нет)."""
         trades = (
-            self._trades
-            if now is None
-            else [t for t in self._trades if t.ts <= now]
+            self._trades if now is None else [t for t in self._trades if t.ts <= now]
         )
         return float(trades[-1].price) if trades else 0.0
 
@@ -214,8 +210,7 @@ def evaluate_entry(
         return decision(None, QUIET)
 
     is_spike = (
-        trades_per_sec >= cfg.spike_threshold
-        and multiplier >= cfg.spike_multiplier
+        trades_per_sec >= cfg.spike_threshold and multiplier >= cfg.spike_multiplier
     )
     if not is_spike:
         return decision(None, NO_SPIKE)

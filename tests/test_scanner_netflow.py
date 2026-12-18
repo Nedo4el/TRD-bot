@@ -297,8 +297,9 @@ def test_cryptoquant_4h_aggregates_hourly() -> None:
     def fake_get(url: str, **kwargs: Any) -> dict[str, Any]:
         params = kwargs["params"]
         assert params["window"] == "hour"
-        hourly = [{"date": f"2024-01-01T0{i}:00:00", "netflow_total": 1.0}
-                  for i in range(8)]
+        hourly = [
+            {"date": f"2024-01-01T0{i}:00:00", "netflow_total": 1.0} for i in range(8)
+        ]
         return {"result": {"data": list(reversed(hourly))}}
 
     provider = CryptoQuantProvider(

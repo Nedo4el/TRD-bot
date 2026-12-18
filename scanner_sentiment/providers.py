@@ -25,15 +25,13 @@ QUOTE_SUFFIXES = ("USDT", "USDC", "USD")
 class SentimentProvider(Protocol):
     """Источник sentiment (0..100) по символу."""
 
-    def fetch_sentiment(self, symbol: str) -> float:
-        ...
+    def fetch_sentiment(self, symbol: str) -> float: ...
 
 
 class MomentumProvider(Protocol):
     """Источник изменения цены в % за окно."""
 
-    def fetch_momentum(self, symbol: str, window: str) -> float:
-        ...
+    def fetch_momentum(self, symbol: str, window: str) -> float: ...
 
 
 def _http_get_json(

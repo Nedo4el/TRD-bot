@@ -250,9 +250,7 @@ def _published_iso(value: Any) -> str:
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=UTC)
         return (
-            parsed.astimezone(UTC)
-            .isoformat(timespec="seconds")
-            .replace("+00:00", "Z")
+            parsed.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
         )
     except (TypeError, ValueError):
         pass
@@ -261,9 +259,7 @@ def _published_iso(value: Any) -> str:
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=UTC)
         return (
-            parsed.astimezone(UTC)
-            .isoformat(timespec="seconds")
-            .replace("+00:00", "Z")
+            parsed.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
         )
     except ValueError:
         return text
@@ -471,7 +467,9 @@ class NewsScanner:
         except _ServiceUnavailable as exc:
             self._opennews_block_until = now + self.cfg.opennews_retry_sec
             self.jsonl.log("ERROR", source="opennews", message=str(exc))
-            logger.warning("OpenNews 503 — повтор через %.0fс", self.cfg.opennews_retry_sec)
+            logger.warning(
+                "OpenNews 503 — повтор через %.0fс", self.cfg.opennews_retry_sec
+            )
             return []
         except Exception as exc:  # noqa: BLE001
             self.jsonl.log("ERROR", source="opennews", message=str(exc))
@@ -497,7 +495,9 @@ class NewsScanner:
         return items
 
     @staticmethod
-    def _extract_opennews(payload: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    def _extract_opennews(
+        payload: Any,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         news: list[dict[str, Any]] = []
         tweets: list[dict[str, Any]] = []
 
@@ -928,13 +928,13 @@ class NewsScanner:
         """
         now = self._clock()
         window = self.cfg.dedup_window_sec
-        self._seen = {
-            key: ts for key, ts in self._seen.items() if now - ts < window
-        }
+        self._seen = {key: ts for key, ts in self._seen.items() if now - ts < window}
         ordered = sorted(
             enumerate(news),
-            key=lambda pair: (source_priority(str(pair[1].get("source") or "")),
-                              pair[0]),
+            key=lambda pair: (
+                source_priority(str(pair[1].get("source") or "")),
+                pair[0],
+            ),
         )
         result: list[dict[str, Any]] = []
         for _, item in ordered:
@@ -1031,9 +1031,7 @@ class NewsScanner:
         if not fetchers:
             return result
         with ThreadPoolExecutor(max_workers=min(3, len(fetchers))) as pool:
-            futures = {
-                pool.submit(fetcher): name for name, fetcher in fetchers
-            }
+            futures = {pool.submit(fetcher): name for name, fetcher in fetchers}
             for future in as_completed(futures):
                 name = futures[future]
                 try:
