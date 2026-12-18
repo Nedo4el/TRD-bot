@@ -14,3 +14,5 @@ starlette>=0.37.0
 uvicorn>=0.29.0
 # Валидация конфигурации
 pydantic>=2.0.0
+# RSS-агрегация для scanner_news
+feedparser>=6.0.0
