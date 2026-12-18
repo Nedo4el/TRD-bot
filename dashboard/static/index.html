@@ -522,9 +522,14 @@
       <button class="tab-btn" data-tab="pump">Накопление</button>
       <button class="tab-btn" data-tab="poc">POC-сигналы</button>
       <button class="tab-btn" data-tab="volatility">Волатильность</button>
+      <button class="tab-btn" data-tab="netflow">Netflow</button>
+      <button class="tab-btn" data-tab="sentiment">Sentiment</button>
+      <button class="tab-btn" data-tab="orderbook">Стакан</button>
+      <button class="tab-btn" data-tab="news">Новости</button>
       <div class="tabs-break" aria-hidden="true"></div>
       <button class="tab-btn" data-tab="fast01">Fast01</button>
       <button class="tab-btn" data-tab="grid1">GRID1</button>
+      <button class="tab-btn" data-tab="tape">TapeScalper</button>
       <button class="tab-btn" data-tab="robots">Роботы</button>
       <button class="tab-btn" data-tab="hold">Почему ждёт</button>
       <button class="tab-btn" data-tab="positions">Позиции</button>
@@ -1282,6 +1287,84 @@
     </div>
   </div>
 
+  <!-- ==================== TAPESCALPER ==================== -->
+  <div class="tab-content" id="contentTape" data-tab="tape">
+    <h2>TapeScalper — скальпер по скорости ленты</h2>
+    <div class="scr-bar">
+      <button data-refresh="tape">Обновить</button>
+      <button data-settings="tape">⚙ Настройки</button>
+      <button id="tapeCoins" title="Добавить/убрать монеты TapeScalper">＋ Монеты</button>
+      <span class="muted scr-meta" id="tapeUpdated">—</span>
+    </div>
+    <div class="settings-panel env-panel" data-env-panel="tape"></div>
+
+    <h3 style="margin: 14px 0 8px; font-size: 13px; color: var(--muted);
+        text-transform: uppercase; letter-spacing: .6px;">Открытая позиция</h3>
+    <div class="table-wrap" style="max-height: 30vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Сторона</th><th>Вход</th><th>Объём</th>
+            <th>Стоп</th><th>Тейк</th><th>Трейл</th><th>Пик</th>
+          </tr>
+        </thead>
+        <tbody id="tapePosition">
+          <tr><td colspan="8" class="empty">Позиции нет</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="stats" id="tapeStats"></div>
+
+    <h3 style="margin: 18px 0 8px; font-size: 13px; color: var(--muted);
+        text-transform: uppercase; letter-spacing: .6px;">По монетам</h3>
+    <div class="table-wrap" style="max-height: 32vh;">
+      <table>
+        <thead>
+          <tr><th>Монета</th><th>Сделок</th><th>Winrate</th><th>Net PnL ($)</th></tr>
+        </thead>
+        <tbody id="tapeSymbols">
+          <tr><td colspan="4" class="empty">Нет данных</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin: 18px 0 8px; font-size: 13px; color: var(--muted);
+        text-transform: uppercase; letter-spacing: .6px;">Последние сделки</h3>
+    <div class="table-wrap" style="max-height: 45vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Время (МСК)</th><th>Монета</th><th>Сторона</th><th>Причина</th>
+            <th>Вход</th><th>Выход</th><th>PnL %</th><th>PnL $</th>
+            <th>Издержки $</th>
+          </tr>
+        </thead>
+        <tbody id="tapeTrades">
+          <tr><td colspan="9" class="empty">Сделок нет</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin: 18px 0 8px; font-size: 13px; color: var(--muted);
+        text-transform: uppercase; letter-spacing: .6px;">Последние события</h3>
+    <div class="table-wrap" style="max-height: 45vh;">
+      <table>
+        <thead>
+          <tr><th>Время (МСК)</th><th>Событие</th><th>Монета</th><th>Детали</th></tr>
+        </thead>
+        <tbody id="tapeEvents">
+          <tr><td colspan="4" class="empty">Событий нет</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Данные из журнала <code>logs/tape_scalper.jsonl</code> и state-файла
+      <code>data/tape_scalper_state.json</code>. Настройки пишутся в
+      <code>robot_tape/.env</code> и применяются после перезапуска робота.
+    </div>
+  </div>
+
   <!-- ==================== ВОЛАТИЛЬНОСТЬ ==================== -->
   <div class="tab-content" id="contentVolatility" data-tab="volatility">
     <h2>Волатильность — размах 1m-свечей</h2>
@@ -1322,6 +1405,123 @@
       Средний размах 1m-свечи <code>(high − low) / close</code> за последние
       N свечей. «＋ GRID1» / «＋ Fast01» добавляют монету в список робота
       (робот подхватит после перезапуска процесса).
+    </div>
+  </div>
+
+  <!-- ==================== NETFLOW ==================== -->
+  <div class="tab-content" id="contentNetflow" data-tab="netflow">
+    <h2>NetflowScanner — потоки на/с биржи</h2>
+    <div class="scr-bar">
+      <button data-refresh="netflow">Обновить</button>
+      <button data-settings="netflow">⚙ Настройки</button>
+      <span class="muted scr-meta" id="netflowMeta">—</span>
+    </div>
+    <div class="settings-panel env-panel" data-env-panel="netflow"></div>
+    <div class="table-wrap" style="max-height: 68vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Время (МСК)</th><th>Монета</th><th>Направление</th><th>Окно</th>
+            <th>Netflow $</th><th>Z-score</th><th>Уверенность</th>
+          </tr>
+        </thead>
+        <tbody id="netflowRows">
+          <tr><td colspan="7" class="empty">Сигналов пока нет</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Сигналы из журнала <code>logs/netflow_scanner.jsonl</code>.
+      Сканер запускается отдельно:
+      <code>uv run python scanner_netflow/main.py</code>.
+    </div>
+  </div>
+
+  <!-- ==================== SENTIMENT ==================== -->
+  <div class="tab-content" id="contentSentiment" data-tab="sentiment">
+    <h2>SentimentScanner — расхождение настроения и цены</h2>
+    <div class="scr-bar">
+      <button data-refresh="sentiment">Обновить</button>
+      <button data-settings="sentiment">⚙ Настройки</button>
+      <span class="muted scr-meta" id="sentimentMeta">—</span>
+    </div>
+    <div class="settings-panel env-panel" data-env-panel="sentiment"></div>
+    <div class="table-wrap" style="max-height: 68vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Время (МСК)</th><th>Монета</th><th>Расхождение</th>
+            <th>Sentiment</th><th>Момент 24ч %</th><th>Уверенность</th>
+          </tr>
+        </thead>
+        <tbody id="sentimentRows">
+          <tr><td colspan="6" class="empty">Сигналов пока нет</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Сигналы из журнала <code>logs/sentiment_scanner.jsonl</code>.
+      Сканер запускается отдельно:
+      <code>uv run python scanner_sentiment/main.py</code>.
+    </div>
+  </div>
+
+  <!-- ==================== ORDERBOOK ==================== -->
+  <div class="tab-content" id="contentOrderbook" data-tab="orderbook">
+    <h2>OrderbookScanner — спуфинг в стакане</h2>
+    <div class="scr-bar">
+      <button data-refresh="orderbook">Обновить</button>
+      <button data-settings="orderbook">⚙ Настройки</button>
+      <span class="muted scr-meta" id="orderbookMeta">—</span>
+    </div>
+    <div class="settings-panel env-panel" data-env-panel="orderbook"></div>
+    <div class="table-wrap" style="max-height: 68vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Время (МСК)</th><th>Монета</th><th>Сторона</th><th>Действие</th>
+            <th>Цена</th><th>Объём</th><th>Жизнь (с)</th>
+            <th>До цены %</th>
+          </tr>
+        </thead>
+        <tbody id="orderbookRows">
+          <tr><td colspan="8" class="empty">Сигналов пока нет</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Сигналы из журнала <code>logs/orderbook_scanner.jsonl</code>.
+      Сканер запускается отдельно:
+      <code>uv run python scanner_orderbook/main.py</code>.
+    </div>
+  </div>
+
+  <!-- ==================== NEWS ==================== -->
+  <div class="tab-content" id="contentNews" data-tab="news">
+    <h2>NewsScanner — новости и сигналы</h2>
+    <div class="scr-bar">
+      <button data-refresh="news">Обновить</button>
+      <button data-settings="news">⚙ Настройки</button>
+      <span class="muted scr-meta" id="newsMeta">—</span>
+    </div>
+    <div class="settings-panel env-panel" data-env-panel="news"></div>
+    <div class="table-wrap" style="max-height: 68vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Время (МСК)</th><th>Монета</th><th>Сигнал</th><th>Источник</th>
+            <th>Важность</th><th>Оценка</th><th>Заголовок</th>
+          </tr>
+        </thead>
+        <tbody id="newsRows">
+          <tr><td colspan="7" class="empty">Сигналов пока нет</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Сигналы из журнала <code>logs/news_scanner.jsonl</code>.
+      Сканер запускается отдельно:
+      <code>uv run python scanner_news/main.py</code>.
     </div>
   </div>
 
@@ -2307,6 +2507,11 @@ const SCREENER_TITLES = {
   fast01: "Fast01 — скальпер",
   grid1: "GRID1 — сеточный робот",
   volatility: "Волатильность",
+  netflow: "NetflowScanner",
+  sentiment: "SentimentScanner",
+  orderbook: "OrderbookScanner",
+  news: "NewsScanner",
+  tape: "TapeScalper",
 };
 
 function envFieldHtml(field) {
@@ -2702,6 +2907,8 @@ document.addEventListener("click", (e) => {
       if (name === "poc") { loadPocSignals(); loadPocLevels(); load(); }
       else if (name === "fast01") loadFast01();
       else if (name === "grid1") loadGrid1();
+      else if (name === "tape") loadTape();
+      else if (ALT_SCANNER_NAMES.includes(name)) loadAltScanner(name);
       else if (name === "trend") loadTrendSignals();
       else if (name === "extremes" || name === "streak") loadLevels();
       else load();
@@ -3696,6 +3903,228 @@ function renderVolatility(data) {
   });
 }
 
+// ==================== Новые сканеры (логи JSONL) ====================
+const ALT_SCANNER_NAMES = ["netflow", "sentiment", "orderbook", "news"];
+
+async function loadAltScanner(name) {
+  const meta = $(name + "Meta");
+  try {
+    const res = await fetch("/api/scanners/" + encodeURIComponent(name), { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "ошибка сканера");
+    renderAltScanner(name, data);
+  } catch (err) {
+    if (meta) meta.textContent = "нет связи: " + err.message;
+  }
+}
+
+function renderAltScanner(name, data) {
+  const meta = $(name + "Meta");
+  const items = data.items || [];
+  if (meta) {
+    meta.textContent = items.length
+      ? "обновлено " + fmtClock(data.last_event) + " · сигналов: " + (data.count || 0)
+      : (data.exists
+        ? "журнал пуст · сигналов пока нет"
+        : "журнал ещё не создан");
+  }
+  const body = $(name + "Rows");
+  if (!body) return;
+  const empty = {
+    netflow: `<tr><td colspan="7" class="empty">Сигналов пока нет — сканер ещё не записал события</td></tr>`,
+    sentiment: `<tr><td colspan="6" class="empty">Сигналов пока нет — сканер ещё не записал события</td></tr>`,
+    orderbook: `<tr><td colspan="8" class="empty">Сигналов пока нет — сканер ещё не записал события</td></tr>`,
+    news: `<tr><td colspan="7" class="empty">Сигналов пока нет — сканер ещё не записал события</td></tr>`,
+  }[name];
+  if (!items.length) {
+    body.innerHTML = empty;
+    return;
+  }
+  const num = (v, d = 2) => (v === null || v === undefined || !Number.isFinite(Number(v)))
+    ? "—" : Number(v).toFixed(d);
+  if (name === "netflow") {
+    body.innerHTML = items.map((e) => {
+      const dir = String(e.direction || "").toLowerCase();
+      const cls = dir === "bullish" ? "chg-up" : (dir === "bearish" ? "chg-dn" : "");
+      const nf = Number(e.netflow_usd || 0);
+      return `<tr>
+        <td class="time">${fmtTime(e.ts)}</td>
+        <td><b>${esc(e.symbol || "")}</b></td>
+        <td class="${cls}">${esc(e.direction || "—")}</td>
+        <td class="muted">${esc(e.window || "")}</td>
+        <td class="${nf < 0 ? "chg-dn" : "chg-up"}">${nf >= 0 ? "+" : ""}${nf.toFixed(0)}$</td>
+        <td>${num(e.z_score, 2)}</td>
+        <td>${num(e.confidence, 2)}</td>
+      </tr>`;
+    }).join("");
+  } else if (name === "sentiment") {
+    body.innerHTML = items.map((e) => {
+      const div = String(e.divergence || "").toLowerCase();
+      const cls = div === "bullish" ? "chg-up" : (div === "bearish" ? "chg-dn" : "");
+      const m = Number(e.momentum_24h_pct || 0);
+      return `<tr>
+        <td class="time">${fmtTime(e.ts)}</td>
+        <td><b>${esc(e.symbol || "")}</b></td>
+        <td class="${cls}">${esc(e.divergence || "—")}</td>
+        <td>${num(e.sentiment, 0)}</td>
+        <td class="${m >= 0 ? "chg-up" : "chg-dn"}">${m >= 0 ? "+" : ""}${m.toFixed(2)}%</td>
+        <td>${num(e.confidence, 2)}</td>
+      </tr>`;
+    }).join("");
+  } else if (name === "orderbook") {
+    body.innerHTML = items.map((e) => {
+      const action = String(e.action || "");
+      const cls = action.startsWith("bullish") ? "chg-up" : (action.startsWith("bearish") ? "chg-dn" : "");
+      return `<tr>
+        <td class="time">${fmtTime(e.ts)}</td>
+        <td><b>${esc(e.symbol || "")}</b></td>
+        <td class="muted">${esc(e.side || "")}</td>
+        <td class="${cls}">${esc(action || "—")}</td>
+        <td>${fmtPrice(e.price)}</td>
+        <td>${fmtQty(e.qty)}</td>
+        <td>${num(e.lifetime_sec, 1)}</td>
+        <td>${num(e.distance_to_price_pct, 3)}%</td>
+      </tr>`;
+    }).join("");
+  } else if (name === "news") {
+    body.innerHTML = items.map((e) => {
+      const sig = String(e.signal || "").toLowerCase();
+      const cls = sig === "bullish" ? "chg-up" : (sig === "bearish" ? "chg-dn" : "");
+      const url = String(e.url || "");
+      const title = esc(e.title || "");
+      const link = /^https?:\/\//i.test(url)
+        ? `<a href="${esc(url)}" target="_blank" rel="noopener">${title}</a>`
+        : title;
+      return `<tr>
+        <td class="time">${fmtTime(e.ts)}</td>
+        <td><b>${esc(e.symbol || "")}</b></td>
+        <td class="${cls}">${esc(e.signal || "—")}</td>
+        <td class="muted">${esc(e.source || "")}</td>
+        <td>${num(e.importance, 0)}</td>
+        <td class="muted">${esc(e.grade || "")}</td>
+        <td>${link}</td>
+      </tr>`;
+    }).join("");
+  }
+}
+
+// ==================== TapeScalper ====================
+async function loadTape() {
+  try {
+    const res = await fetch("/api/tape", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "ошибка TapeScalper");
+    renderTape(data);
+  } catch (err) {
+    $("tapeUpdated").textContent = "нет связи: " + err.message;
+  }
+}
+
+function tapeEventDetail(e) {
+  const parts = [];
+  for (const [key, value] of Object.entries(e || {})) {
+    if (key === "ts" || key === "event" || key === "symbol") continue;
+    if (value === null || value === undefined || value === "") continue;
+    if (typeof value === "object") parts.push(JSON.stringify(value));
+    else parts.push(`${key}: ${value}`);
+  }
+  return parts.join(" · ") || "—";
+}
+
+function renderTape(data) {
+  const s = data.summary || {};
+  const st = data.state || {};
+  const cooldown = st.cooldown_until && typeof st.cooldown_until === "object"
+    ? Object.keys(st.cooldown_until).length : 0;
+  $("tapeUpdated").textContent = s.last_event
+    ? "последнее событие " + fmtClock(s.last_event)
+    : "событий пока нет";
+
+  const p = data.position;
+  $("tapePosition").innerHTML = p
+    ? `<tr>
+        <td><b>${esc(p.symbol || "—")}</b></td>
+        <td><span class="badge ${p.side === "long" ? "LONG" : "SHORT"}">${esc((p.side || "").toUpperCase())}</span></td>
+        <td>${fmtPrice(p.entry)}</td>
+        <td>${fmtQty(p.qty)}</td>
+        <td>${fmtPrice(p.stop)}</td>
+        <td>${fmtPrice(p.take)}</td>
+        <td>${p.trail_active ? fmtPrice(p.trail) : "—"}</td>
+        <td>${fmtPrice(p.peak)}</td>
+      </tr>`
+    : `<tr><td colspan="8" class="empty">Позиции нет</td></tr>`;
+
+  const pnlCls = (s.net_pnl || 0) >= 0 ? "green" : "red";
+  const todayCls = (s.today_pnl || 0) >= 0 ? "green" : "red";
+  const dailyCls = Number(st.daily_pnl || 0) >= 0 ? "green" : "red";
+  const streak = s.current_streak || 0;
+  const streakText = streak === 0 ? "—" : (streak > 0 ? `+${streak} побед` : `${-streak} поражений`);
+  const cards = [
+    ["Сделок", s.trades || 0],
+    ["Winrate", (s.winrate || 0).toFixed(1) + "%"],
+    ["Net PnL", fastMoney(s.net_pnl), pnlCls],
+    ["Сегодня", fastMoney(s.today_pnl), todayCls],
+    ["Profit factor", (s.profit_factor || 0).toFixed(2)],
+    ["Текущая серия", streakText],
+    ["Сделок сегодня", st.trades_today ?? 0],
+    ["PnL за день", fastMoney(st.daily_pnl), dailyCls],
+    ["Статус", st.halted ? ("СТОП: " + (st.halt_reason || "halt")) : "работает",
+      st.halted ? "red" : "green"],
+    ["Пауза (монет)", cooldown],
+    ["Макс. побед подряд", s.max_win_streak || 0],
+    ["Издержки", fastMoney(s.costs)],
+  ];
+  $("tapeStats").innerHTML = cards.map(([label, value, cls]) =>
+    `<div class="stat"><div class="label">${esc(label)}</div>
+      <div class="value ${cls || ""}">${esc(String(value))}</div></div>`
+  ).join("");
+
+  const symbols = s.by_symbol || [];
+  $("tapeSymbols").innerHTML = symbols.length
+    ? symbols.map((row) => {
+        const cls = row.pnl > 0 ? "chg-up" : (row.pnl < 0 ? "chg-dn" : "");
+        return `<tr>
+          <td><b>${esc(row.symbol)}</b></td>
+          <td>${row.trades}</td>
+          <td>${row.winrate.toFixed(1)}%</td>
+          <td class="${cls}">${fastMoney(row.pnl)}</td>
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="4" class="empty">Нет данных</td></tr>`;
+
+  const trades = data.trades || [];
+  $("tapeTrades").innerHTML = trades.length
+    ? trades.map((t) => {
+        const cls = (t.pnl_usd || 0) > 0 ? "chg-up" : ((t.pnl_usd || 0) < 0 ? "chg-dn" : "");
+        const side = t.side || "";
+        return `<tr>
+          <td class="time">${fmtTime(t.ts)}</td>
+          <td><b>${esc(t.symbol)}</b></td>
+          <td>${side ? `<span class="badge ${side === "long" ? "LONG" : "SHORT"}">${esc(side.toUpperCase())}</span>` : "—"}</td>
+          <td class="muted">${esc(t.reason || "")}</td>
+          <td>${fmtPrice(t.entry)}</td>
+          <td>${fmtPrice(t.exit)}</td>
+          <td class="${cls}">${fastPct(t.pnl_pct)}</td>
+          <td class="${cls}">${fastMoney(t.pnl_usd)}</td>
+          <td class="muted">${fastCost(t.costs_usd)}</td>
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="9" class="empty">Сделок нет</td></tr>`;
+
+  const events = data.events || [];
+  $("tapeEvents").innerHTML = events.length
+    ? events.map((e) => `<tr>
+        <td class="time">${fmtTime(e.ts)}</td>
+        <td><b>${esc(e.event || "")}</b></td>
+        <td>${esc(e.symbol || (Array.isArray(e.symbols) ? e.symbols.join(",") : ""))}</td>
+        <td class="muted" style="font-size:11px; max-width:520px; overflow:hidden; text-overflow:ellipsis;"
+          title="${esc(tapeEventDetail(e))}">${esc(tapeEventDetail(e))}</td>
+      </tr>`).join("")
+    : `<tr><td colspan="4" class="empty">Событий нет</td></tr>`;
+}
+
 const TAB_LOADERS = {
   all: load,
   impulse: loadImpulseTabSettings,
@@ -3708,7 +4137,12 @@ const TAB_LOADERS = {
   poc: () => { loadPocLevels(); loadPocSignals(); switchPocSubTab("all"); },
   fast01: loadFast01,
   grid1: loadGrid1,
+  tape: loadTape,
   volatility: loadVolatility,
+  netflow: () => loadAltScanner("netflow"),
+  sentiment: () => loadAltScanner("sentiment"),
+  orderbook: () => loadAltScanner("orderbook"),
+  news: () => loadAltScanner("news"),
   robots: () => { loadRobots(); switchRobotSubTab("robots"); },
   hold: () => switchHoldRobot(holdRobot),
   positions: loadPositions,
@@ -3771,6 +4205,7 @@ document.querySelectorAll("[data-hold-robot]").forEach((btn) => {
 $("addCoinBtn").addEventListener("click", () => openCoinsModal(""));
 $("grid1Coins").addEventListener("click", () => openCoinsModal("robot_grid1"));
 $("fast01Coins").addEventListener("click", () => openCoinsModal("robot_fast01"));
+$("tapeCoins").addEventListener("click", () => openCoinsModal("robot_tape"));
 $("grid1Symbol").addEventListener("change", () => loadGrid1($("grid1Symbol").value));
 $("volatilityScan").addEventListener("click", scanVolatility);
 $("volatilityRefresh").addEventListener("click", loadVolatility);

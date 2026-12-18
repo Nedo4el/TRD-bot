@@ -20,6 +20,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
+from dashboard import alt_scanners
 from dashboard import tiger
 from dashboard import volatility as volatility_scan
 from dashboard.auto_scan import (
@@ -34,6 +35,7 @@ from dashboard.fast01 import dashboard_payload as fast01_payload
 from dashboard.fetcher import DashboardFetcher
 from dashboard.grid1 import dashboard_payload as grid1_payload
 from dashboard.grid1 import set_mode as grid1_set_mode
+from dashboard.tape import dashboard_payload as tape_payload
 from dashboard.health import build_robot_health
 from dashboard.hold_status import build_hold_status
 from dashboard.impulse_mode import ImpulseModeSettings
@@ -559,6 +561,21 @@ async def api_volatility_scan(request: Request) -> JSONResponse:
             status_code=502,
         )
     return JSONResponse(payload, headers=_NO_CACHE)
+
+
+async def api_tape(request: Request) -> JSONResponse:
+    """Сводка TapeScalper: сделки, события, позиция и состояние."""
+    return JSONResponse(tape_payload(), headers=_NO_CACHE)
+
+
+async def api_alt_scanner(request: Request) -> JSONResponse:
+    """Последние сигналы нового сканера из его JSONL-журнала."""
+    name = request.path_params.get("name", "").strip()
+    if name not in alt_scanners.SCANNERS:
+        return JSONResponse(
+            {"ok": False, "error": "unknown scanner"}, status_code=404
+        )
+    return JSONResponse(alt_scanners.dashboard_payload(name), headers=_NO_CACHE)
 
 
 async def api_grid1_mode(request: Request) -> JSONResponse:
@@ -1122,6 +1139,8 @@ def create_app() -> Starlette:
             methods=["POST"],
         ),
         Route("/api/fast01", api_fast01),
+        Route("/api/tape", api_tape),
+        Route("/api/scanners/{name}", api_alt_scanner),
         Route("/api/grid1", api_grid1),
         Route("/api/grid1/mode", api_grid1_mode, methods=["POST"]),
         Route("/api/volatility", api_volatility),

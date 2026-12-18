@@ -100,7 +100,7 @@ _robots_cache: list[str] | None = None
 
 # Роботы, которые торгуют несколько символов ОДНИМ процессом (SYMBOL_LIST).
 # Их нельзя запускать «процесс на символ»: каждый процесс взял бы весь список.
-MULTI_SYMBOL_ROBOTS = {"robot_fast01"}
+MULTI_SYMBOL_ROBOTS = {"robot_fast01", "robot_tape"}
 # Ключ реестра процессов для мульти-робота (один процесс на весь список).
 MULTI_KEY = "*"
 

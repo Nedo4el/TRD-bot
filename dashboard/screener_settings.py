@@ -262,6 +262,26 @@ SCREENER_NOTES: dict[str, str] = {
         "Скан идёт по 1m-свечам: средний размах (high−low)/close. "
         "Проценты вводятся как 0.3 = 0.3%. Применится к следующему скану."
     ),
+    "netflow": (
+        "Пишет в scanner_netflow/.env. Сканер работает отдельным процессом "
+        "(`uv run python scanner_netflow/main.py`); изменения — после перезапуска."
+    ),
+    "sentiment": (
+        "Пишет в scanner_sentiment/.env. Проценты вводятся как 0.5 = 0.5%. "
+        "Сканер работает отдельным процессом; изменения — после перезапуска."
+    ),
+    "orderbook": (
+        "Пишет в scanner_orderbook/.env. Доли вводятся в процентах "
+        "(0.2 = 0.2%). Сканер работает отдельным процессом; перезапустите его."
+    ),
+    "news": (
+        "Пишет в scanner_news/.env. RSS-ленты — через запятую. При DRY_RUN=true "
+        "сигналы только пишутся в журнал, POST не отправляется."
+    ),
+    "tape": (
+        "Параметры пишутся в robot_tape/.env. Проценты вводятся как 0.3 = 0.3%. "
+        "Изменения подхватятся после перезапуска TapeScalper."
+    ),
 }
 
 
@@ -270,6 +290,11 @@ EXTRA_ENV_DIRS: dict[str, str] = {
     "fast01": "robot_fast01",
     "grid1": "robot_grid1",
     "volatility": "bot_screener_volatility",
+    "netflow": "scanner_netflow",
+    "sentiment": "scanner_sentiment",
+    "orderbook": "scanner_orderbook",
+    "news": "scanner_news",
+    "tape": "robot_tape",
 }
 
 
@@ -473,6 +498,259 @@ SCREENER_FIELDS["volatility"] = (
     _pct("MAX_RANGE_PCT", "Макс. размах 1m свечи (%)", "5", 0, 50),
     EnvField("CANDLES", "Свечей для среднего", "int", "15", 1, 200),
     EnvField("TOP_N", "Проверять топ монет по обороту", "int", "40", 1, 200),
+)
+
+
+SCREENER_FIELDS["netflow"] = (
+    EnvField("SYMBOL_LIST", "Монеты (через запятую)", "names", "SOL,AVAX,LINK"),
+    EnvField("NETFLOW_WINDOWS", "Окна расчёта (через запятую)", "csv", "1h,4h,24h"),
+    EnvField("Z_SCORE_THRESHOLD", "Порог |Z-score|", "number", "2.0", 0, 100),
+    EnvField(
+        "MIN_NETFLOW_USD",
+        "Мин. netflow ($)",
+        "number",
+        "5000000",
+        0,
+        1e12,
+    ),
+    EnvField("HISTORY_DAYS", "Дней истории для Z-score", "int", "30", 2, 3650),
+    EnvField("UPDATE_INTERVAL_SEC", "Интервал опроса (сек)", "number", "300", 1, 86400),
+    EnvField(
+        "NETFLOW_SOURCE",
+        "Источник данных",
+        "timeframe",
+        "auto",
+        choices=("auto", "mock", "cryptoquant", "etherscan"),
+    ),
+    EnvField(
+        "CRYPTOQUANT_BASE_URL",
+        "CryptoQuant base URL",
+        "text",
+        "https://api.cryptoquant.com/v1",
+    ),
+    EnvField(
+        "ETHERSCAN_BASE_URL",
+        "Etherscan base URL",
+        "text",
+        "https://api.etherscan.io/api",
+    ),
+    EnvField(
+        "TOKEN_CONTRACTS",
+        "TOKEN_CONTRACTS: SYMBOL:contract через запятую",
+        "text",
+        "",
+        help="Для Etherscan-фолбэка, например SOL:0x...",
+    ),
+    EnvField(
+        "EXCHANGE_ADDRESSES",
+        "Кошельки бирж (через запятую)",
+        "csv",
+        "",
+    ),
+    EnvField(
+        "TOKEN_PRICES",
+        "Цены токенов: SYMBOL:USD через запятую",
+        "text",
+        "",
+    ),
+    EnvField("REQUEST_TIMEOUT_SEC", "Таймаут запроса (сек)", "number", "15", 1, 300),
+)
+
+
+SCREENER_FIELDS["sentiment"] = (
+    EnvField("SYMBOL_LIST", "Монеты (через запятую)", "names", "SOL,AVAX,LINK"),
+    EnvField("SENTIMENT_EXTREME_HIGH", "Верхний экстремум (0–100)", "number", "75", 0, 100),
+    EnvField("SENTIMENT_EXTREME_LOW", "Нижний экстремум (0–100)", "number", "25", 0, 100),
+    EnvField(
+        "MOMENTUM_WINDOW",
+        "Окно момента",
+        "timeframe",
+        "24h",
+        choices=("1h", "4h", "24h", "7d"),
+    ),
+    EnvField("DIVERGENCE_MIN_PCT", "Мин. движение цены (%)", "number", "0.5", 0, 100),
+    EnvField("UPDATE_INTERVAL_SEC", "Интервал опроса (сек)", "number", "600", 1, 86400),
+    EnvField("MOCK_DATA", "MOCK_DATA (синтетика без сети)", "bool", "false"),
+    EnvField(
+        "FNG_API_URL",
+        "Fear & Greed API",
+        "text",
+        "https://api.alternative.me/fng/",
+    ),
+    EnvField("BYBIT_BASE_URL", "Bybit base URL", "text", "https://api.bybit.com"),
+    EnvField(
+        "CATEGORY",
+        "Категория Bybit",
+        "timeframe",
+        "linear",
+        choices=("linear",),
+    ),
+    EnvField("REQUEST_TIMEOUT_SEC", "Таймаут запроса (сек)", "number", "15", 1, 300),
+)
+
+
+SCREENER_FIELDS["orderbook"] = (
+    EnvField(
+        "SYMBOL_LIST",
+        "Пары (через запятую)",
+        "names",
+        "SOLUSDT,AVAXUSDT",
+    ),
+    _pct("LARGE_ORDER_PCT", "Крупный ордер (% стакана)", "5", 0.1, 100),
+    _pct("PROXIMITY_PCT", "Близость цены к ордеру (%)", "0.2", 0.01, 10),
+    EnvField("CANCEL_WINDOW_SEC", "Окно отмены (сек)", "number", "2", 0.1, 600),
+    EnvField("MIN_LIFETIME_SEC", "Мин. время жизни (сек)", "number", "5", 0, 3600),
+    EnvField("UPDATE_INTERVAL_SEC", "Интервал проверки (сек)", "number", "1", 0.1, 60),
+    EnvField(
+        "CATEGORY",
+        "Категория Bybit",
+        "timeframe",
+        "linear",
+        choices=("linear",),
+    ),
+    EnvField("TESTNET", "TESTNET", "bool", "false"),
+    EnvField(
+        "ORDERBOOK_DEPTH",
+        "Глубина стакана",
+        "timeframe",
+        "50",
+        choices=("1", "50", "200", "500"),
+    ),
+)
+
+
+SCREENER_FIELDS["news"] = (
+    EnvField("SYMBOL_LIST", "Монеты (через запятую)", "names", "SOL,AVAX,LINK"),
+    EnvField("OPENNEWS_ENABLED", "OpenNews 6551", "bool", "true"),
+    EnvField("OPENNEWS_CATEGORY", "OpenNews категория", "text", "crypto"),
+    EnvField("OPENNEWS_SUBCATEGORY", "OpenNews подкатегория", "text", ""),
+    EnvField("OPENNEWS_BASE_URL", "OpenNews base URL", "text", "https://ai.6551.io"),
+    EnvField("OPENNEWS_ENDPOINT", "OpenNews endpoint", "text", "/open/free_hot"),
+    EnvField("CRYPTOPANIC_ENABLED", "CryptoPanic", "bool", "true"),
+    EnvField(
+        "CRYPTOPANIC_BASE_URL",
+        "CryptoPanic base URL",
+        "text",
+        "https://cryptopanic.com/api/v1",
+    ),
+    EnvField("CRYPTOPANIC_FILTER", "CryptoPanic фильтр", "text", "rising"),
+    EnvField("RSS_ENABLED", "RSS-ленты", "bool", "true"),
+    EnvField(
+        "RSS_FEEDS",
+        "Свои RSS-ленты (через запятую; пусто = встроенные)",
+        "csv",
+        "",
+    ),
+    EnvField("IMPORTANCE_THRESHOLD", "Порог важности (0–100)", "number", "70", 0, 100),
+    EnvField("PANIC_THRESHOLD", "Порог паники (0–100)", "number", "50", 0, 100),
+    EnvField("DEDUP_WINDOW_SEC", "Окно дедупликации (сек)", "number", "3600", 1, 604800),
+    EnvField("NEWS_POLL_SEC", "Частота опроса (сек)", "number", "60", 1, 86400),
+    EnvField("DRY_RUN", "DRY_RUN (только журнал, без POST)", "bool", "true"),
+    EnvField(
+        "SIGNAL_URL",
+        "Куда POSTить сигнал (при DRY_RUN=false)",
+        "text",
+        "http://127.0.0.1:8000/api/signal",
+    ),
+    EnvField("REQUEST_TIMEOUT_SEC", "Таймаут запроса (сек)", "number", "15", 1, 300),
+    EnvField("OPENNEWS_RETRY_SEC", "Повтор OpenNews (сек)", "number", "30", 1, 3600),
+    EnvField(
+        "CRYPTOPANIC_BACKOFF_SEC",
+        "Backoff CryptoPanic (сек)",
+        "number",
+        "60",
+        1,
+        3600,
+    ),
+)
+
+
+SCREENER_FIELDS["tape"] = (
+    EnvField("SYMBOL_LIST", "Монеты (через запятую)", "names", "SOLUSDT"),
+    EnvField(
+        "CATEGORY",
+        "Категория Bybit",
+        "timeframe",
+        "linear",
+        choices=("linear",),
+    ),
+    EnvField("DEPOSIT_USD", "Депозит ($)", "number", "100", 1, 10_000_000),
+    EnvField("LEVERAGE", "Плечо", "number", "3", 1, 100),
+    EnvField(
+        "MARGIN_MODE",
+        "Режим маржи",
+        "timeframe",
+        "isolated",
+        choices=("isolated", "cross"),
+    ),
+    # --- Скорость ленты ---
+    EnvField("TAPE_WINDOW_SEC", "Окно скорости ленты (сек)", "number", "1", 0.1, 60),
+    EnvField(
+        "TAPE_AVG_WINDOW_SEC",
+        "Окно среднего (сек)",
+        "number",
+        "60",
+        1,
+        3600,
+    ),
+    EnvField("SPIKE_THRESHOLD", "Порог всплеска (сделок/сек)", "number", "500", 0.1, 1e9),
+    EnvField("SPIKE_MULTIPLIER", "Множитель к среднему", "number", "3.0", 0.1, 100),
+    EnvField("QUIET_THRESHOLD", "Порог тишины (сделок/сек)", "number", "200", 0.1, 1e9),
+    EnvField("DEAD_THRESHOLD", "Порог мёртвой ленты (сделок/сек)", "number", "50", 0.1, 1e9),
+    # --- Подтверждение направления ---
+    EnvField("CONFIRM_WINDOW_SEC", "Окно подтверждения (сек)", "number", "2", 0.1, 60),
+    _pct("MIN_PRICE_MOVE_PCT", "Мин. движение цены (%)", "0.1", 0, 100),
+    EnvField("DELTA_CONFIRM", "Подтверждение по дельте", "bool", "true"),
+    # --- Фильтры ---
+    EnvField("ATR_PERIOD", "Период ATR", "int", "14", 2, 200),
+    EnvField("ATR_TF", "Таймфрейм ATR", "timeframe", "1", choices=("1", "3", "5", "15", "30", "60")),
+    EnvField("KLINE_LIMIT", "Свечей для ATR", "int", "50", 10, 1000),
+    _pct("MIN_ATR_PCT", "Мин. ATR (%)", "0.2", 0, 10),
+    _pct("MAX_ATR_PCT", "Макс. ATR (%)", "1.5", 0, 20),
+    _pct("MAX_SPREAD_PCT", "Макс. спред (%)", "0.1", 0, 5),
+    EnvField(
+        "MIN_24H_VOLUME_USD",
+        "Мин. оборот 24ч ($)",
+        "number",
+        "5000000",
+        0,
+        1e10,
+    ),
+    # --- Риск ---
+    _pct("RISK_PER_TRADE", "Риск на сделку (% депо)", "1", 0.01, 100),
+    _pct("STOP_PCT", "Стоп (%)", "0.3", 0.01, 20),
+    _pct("TAKE_PCT", "Тейк (%)", "1", 0.01, 50),
+    _pct("TRAIL_PCT", "Трейлинг-откат (%)", "0.3", 0.01, 20),
+    _pct("TRAIL_ACTIVATE_PCT", "Трейлинг с прибыли (%)", "0.5", 0.01, 50),
+    _pct("TAKER_FEE_PCT", "Комиссия taker (%)", "0.055", 0, 1),
+    _pct("SLIPPAGE_PCT", "Проскальзывание (%)", "0.02", 0, 1),
+    # --- Ограничения ---
+    EnvField(
+        "MAX_CONCURRENT",
+        "Макс. позиций (только 1)",
+        "int",
+        "1",
+        1,
+        1,
+    ),
+    EnvField("COOLDOWN_SEC", "Пауза после выхода (сек)", "number", "30", 0.1, 3600),
+    EnvField("MAX_TRADES_PER_DAY", "Макс. сделок в день", "int", "50", 1, 1000),
+    EnvField("DAILY_LOSS_LIMIT", "Дневной лимит убытка ($)", "number", "3", 0, 1e9),
+    _pct("MAX_DRAWDOWN_PCT", "Макс. просадка (% equity)", "5", 0.1, 100),
+    # --- Инфраструктура ---
+    EnvField("DRY_RUN", "DRY_RUN (без реальных ордеров)", "bool", "true"),
+    EnvField("TESTNET", "TESTNET", "bool", "true"),
+    EnvField("POLL_SEC", "Интервал опроса (сек)", "number", "1", 0.1, 60),
+    EnvField(
+        "MARKET_REFRESH_SEC",
+        "Обновление метрик (сек)",
+        "number",
+        "2",
+        0.1,
+        60,
+    ),
+    EnvField("RECV_WINDOW", "RECV_WINDOW (мс)", "int", "10000", 1000, 60000),
+    EnvField("TIME_SYNC", "Синхронизация времени", "bool", "true"),
 )
 
 
