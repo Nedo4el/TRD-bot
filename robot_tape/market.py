@@ -9,7 +9,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from core.indicators import atr
+from core.logger import get_logger
+from core.volume_profile import build_volume_profile, find_poc
 from robot_tape.config import TapeConfig
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -20,6 +24,7 @@ class MarketMetrics:
     spread_pct: float
     volume_24h: float
     price: float = 0.0
+    poc: float | None = None
 
 
 class BybitMarketData:
@@ -65,11 +70,25 @@ class BybitMarketData:
             if atr_values and closes and closes[-1] > 0
             else math.nan
         )
+        poc: float | None = None
+        if self._cfg.poc_zone_enabled:
+            try:
+                poc_candles = await self._client.get_klines(
+                    symbol,
+                    interval=self._cfg.poc_tf,
+                    limit=self._cfg.poc_lookback_bars,
+                )
+                poc = find_poc(
+                    build_volume_profile(poc_candles, self._cfg.poc_bins),
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("POC %s не посчитан: %s", symbol, exc)
         result = MarketMetrics(
             atr_pct=atr_pct,
             spread_pct=spread_pct,
             volume_24h=volume_24h,
             price=price,
+            poc=poc,
         )
         self._cache[symbol] = (moment, result)
         return result

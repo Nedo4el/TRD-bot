@@ -638,3 +638,143 @@ def test_config_defaults_and_validation(
             api_key="",
             api_secret="",
         ).validate_for_live()
+
+
+# ============================== Зоны POC / круглые ==============================
+
+
+def test_zones_priority_round_poc_combo(tmp_path: Path) -> None:
+    from robot_tape import zones
+
+    cfg = _cfg(
+        tmp_path,
+        poc_zone_pct=0.01,
+        round_zone_pct=0.01,
+    )
+    # 100.5: круглое 100 (0.5%), POC 100.4 (0.1%) → оба, высший приоритет
+    combo = zones.detect_zone(cfg, 100.5, 100.4)
+    assert combo.priority == zones.PRIORITY_COMBO
+    assert combo.kind == zones.COMBO_ZONE
+    assert combo.round_level == pytest.approx(100.0)
+    assert combo.poc == pytest.approx(100.4)
+
+    # POC далеко — только круглое
+    only_round = zones.detect_zone(cfg, 100.5, 90.0)
+    assert only_round.priority == zones.PRIORITY_ROUND
+    assert only_round.kind == zones.ROUND_ZONE
+
+    # круглое далеко (узкая зона) — только POC
+    cfg_narrow = _cfg(tmp_path, poc_zone_pct=0.01, round_zone_pct=0.001)
+    only_poc = zones.detect_zone(cfg_narrow, 100.5, 100.4)
+    assert only_poc.priority == zones.PRIORITY_POC
+    assert only_poc.kind == zones.POC_ZONE
+
+    none = zones.detect_zone(cfg_narrow, 100.5, 90.0)
+    assert none.priority == zones.PRIORITY_NONE
+    assert none.in_zone is False
+
+    # выключатель POC убирает POC-зону
+    cfg_no_poc = _cfg(tmp_path, poc_zone_enabled=False, poc_zone_pct=0.01)
+    skip_poc = zones.detect_zone(cfg_no_poc, 100.5, 100.5)
+    assert skip_poc.poc is None
+    assert skip_poc.priority == zones.PRIORITY_ROUND
+
+
+def test_zones_round_step_scales_with_price() -> None:
+    from robot_tape import zones
+
+    assert zones.round_step(0.5) == pytest.approx(0.01)
+    assert zones.round_step(143.2) == pytest.approx(10.0)
+    assert zones.round_step(60_000.0) == pytest.approx(1000.0)
+    level, dist = zones.nearest_round_level(143.2)
+    assert level == pytest.approx(140.0)
+    assert dist == pytest.approx(3.2 / 143.2)
+
+
+def test_zone_filter_skips_outside_zone(tmp_path: Path) -> None:
+    clock = _Clock()
+    bot = _bot(
+        tmp_path,
+        clock,
+        zone_filter_enabled=True,
+        min_zone_priority=2,
+        poc_zone_pct=0.01,
+        round_zone_pct=0.001,
+    )
+    bot.set_metrics(
+        "SOLUSDT",
+        atr_pct=0.005,
+        spread_pct=0.0005,
+        volume_24h=10_000_000.0,
+        price=100.5,
+        poc=90.0,
+    )
+    now = clock()
+    _fill_tape(
+        bot,
+        "SOLUSDT",
+        now,
+        background=8400,
+        spike=600,
+        price_start=100.0,
+        price_end=100.5,
+        side="Buy",
+    )
+    assert bot.check_spike("SOLUSDT", now=now) is None
+    skipped = _events(tmp_path / "tape.jsonl", "FILTER_SKIP")
+    assert skipped[-1]["reason"] == "zone"
+    assert skipped[-1]["zone_priority"] == 0
+    spikes = _events(tmp_path / "tape.jsonl", "TAPE_SPIKE")
+    assert spikes[-1]["zone_priority"] == 0
+    assert _events(tmp_path / "tape.jsonl", "SIGNAL") == []
+
+
+def test_zone_filter_allows_poc_plus_round_top_priority(tmp_path: Path) -> None:
+    clock = _Clock()
+    bot = _bot(
+        tmp_path,
+        clock,
+        zone_filter_enabled=True,
+        min_zone_priority=3,
+        poc_zone_pct=0.01,
+        round_zone_pct=0.01,
+    )
+    bot.set_metrics(
+        "SOLUSDT",
+        atr_pct=0.005,
+        spread_pct=0.0005,
+        volume_24h=10_000_000.0,
+        price=100.5,
+        poc=100.4,
+    )
+    now = clock()
+    _fill_tape(
+        bot,
+        "SOLUSDT",
+        now,
+        background=8400,
+        spike=600,
+        price_start=100.0,
+        price_end=100.5,
+        side="Buy",
+    )
+    signal = bot.check_spike("SOLUSDT", now=now)
+    assert signal is not None
+    assert signal.zone_priority == 3
+    assert signal.zone_kind == "poc+round"
+    logged = _events(tmp_path / "tape.jsonl", "SIGNAL")
+    assert logged[-1]["zone_priority"] == 3
+    assert logged[-1]["zone_kind"] == "poc+round"
+    assert logged[-1]["zone_poc"] == pytest.approx(100.4)
+    assert logged[-1]["zone_round"] == pytest.approx(100.0)
+
+
+def test_zone_filter_requires_enabled_zone_source(tmp_path: Path) -> None:
+    cfg = _cfg(
+        tmp_path,
+        zone_filter_enabled=True,
+        poc_zone_enabled=False,
+        round_zone_enabled=False,
+    )
+    with pytest.raises(ValueError):
+        cfg.validate_for_live()

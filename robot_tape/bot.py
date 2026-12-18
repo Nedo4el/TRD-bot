@@ -25,6 +25,7 @@ from core.logger import get_logger
 from core.notifier import Notifier
 from core.utils import read_json_file
 from robot_tape import strategy as st
+from robot_tape import zones
 from robot_tape.config import TapeConfig
 from robot_tape.market import BybitMarketData, MarketMetrics
 from robot_tape.ws_feed import TradesFeed
@@ -79,6 +80,8 @@ class TapeSignal:
     delta: float
     reason: str = "tape_spike"
     type: str = "SIGNAL"
+    zone_priority: int = 0
+    zone_kind: str = zones.NO_ZONE
 
     def to_dict(self) -> dict[str, Any]:
         """Словарь для JSON."""
@@ -94,6 +97,8 @@ class TapeSignal:
             "price_move_pct": self.price_move_pct,
             "delta": self.delta,
             "reason": self.reason,
+            "zone_priority": self.zone_priority,
+            "zone_kind": self.zone_kind,
         }
 
 
@@ -274,6 +279,7 @@ class TapeScalper:
         spread_pct: float,
         volume_24h: float,
         price: float = 0.0,
+        poc: float | None = None,
     ) -> None:
         """Задать рыночные метрики символа (используется провайдером/тестами)."""
         self._metrics[symbol.upper()] = MarketMetrics(
@@ -281,6 +287,7 @@ class TapeScalper:
             spread_pct=spread_pct,
             volume_24h=volume_24h,
             price=price,
+            poc=poc,
         )
 
     async def _refresh_metrics(self, symbol: str, now: float) -> None:
@@ -342,6 +349,16 @@ class TapeScalper:
         atr_pct = metrics.atr_pct if metrics is not None else math.nan
         spread_pct = metrics.spread_pct if metrics is not None else math.nan
         volume = metrics.volume_24h if metrics is not None else 0.0
+        poc = metrics.poc if metrics is not None else None
+        zone = zones.detect_zone(self.cfg, price, poc)
+        zone_fields: dict[str, Any] = {
+            "zone_priority": zone.priority,
+            "zone_kind": zone.kind,
+            "zone_poc": round(zone.poc, 8) if zone.poc is not None else None,
+            "zone_round": (
+                round(zone.round_level, 8) if zone.round_level is not None else None
+            ),
+        }
         decision = st.evaluate_entry(
             self.cfg,
             trades_per_sec=tps,
@@ -366,23 +383,29 @@ class TapeScalper:
                 multiplier=mult,
                 price=price,
                 delta=round(delta, 8),
+                **zone_fields,
             )
+        skip_fields: dict[str, Any] = {
+            "symbol": name,
+            "trades_per_sec": round(tps, 3),
+            "avg_trades_per_sec": round(avg, 3),
+            "price_move_pct": round(move, 6),
+            "delta": round(delta, 8),
+            "atr_pct": None if math.isnan(atr_pct) else round(atr_pct, 6),
+            "spread_pct": None if math.isnan(spread_pct) else round(spread_pct, 6),
+            "volume_24h": round(volume, 2),
+            **zone_fields,
+        }
         if decision.side is None:
             if decision.reason in st.LOGGED_SKIPS:
                 self._log(
                     "FILTER_SKIP",
-                    symbol=name,
                     reason=decision.reason,
-                    trades_per_sec=round(tps, 3),
-                    avg_trades_per_sec=round(avg, 3),
-                    price_move_pct=round(move, 6),
-                    delta=round(delta, 8),
-                    atr_pct=None if math.isnan(atr_pct) else round(atr_pct, 6),
-                    spread_pct=(
-                        None if math.isnan(spread_pct) else round(spread_pct, 6)
-                    ),
-                    volume_24h=round(volume, 2),
+                    **skip_fields,
                 )
+            return None
+        if self.cfg.zone_filter_enabled and zone.priority < self.cfg.min_zone_priority:
+            self._log("FILTER_SKIP", reason=st.ZONE, **skip_fields)
             return None
         signal = TapeSignal(
             ts=_iso_utc(moment),
@@ -394,6 +417,8 @@ class TapeScalper:
             price=price,
             price_move_pct=round(move, 6),
             delta=round(delta, 8),
+            zone_priority=zone.priority,
+            zone_kind=zone.kind,
         )
         self._log(
             "SIGNAL",
@@ -406,6 +431,7 @@ class TapeScalper:
             price_move_pct=signal.price_move_pct,
             delta=signal.delta,
             reason="tape_spike",
+            **zone_fields,
         )
         return signal
 

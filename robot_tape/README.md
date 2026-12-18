@@ -22,6 +22,15 @@ perpetual. Смотрит на публичный WebSocket `trades` и вход
 - **Выход**: жёсткий стоп `STOP_PCT` (0.3%), тейк `TAKE_PCT` (1%), трейлинг
   `TRAIL_PCT` (0.3%) после активации на `TRAIL_ACTIVATE_PCT` (+0.5%).
   Разворот позиции запрещён.
+- **Зоны вероятного ускорения ленты** (галочки в ⚙ дашборда):
+  `POC_ZONE_ENABLED` — POC объёмного профиля (свечи `POC_TF`,
+  `POC_LOOKBACK_BARS`, `POC_BINS`), `ROUND_ZONE_ENABLED` — круглые числа.
+  Приоритеты: **3** — POC и круглое одновременно, **2** — только POC,
+  **1** — только круглое, **0** — вне зон. В журнале `TAPE_SPIKE`,
+  `FILTER_SKIP` и `SIGNAL` пишутся `zone_priority`, `zone_kind`, `zone_poc`,
+  `zone_round`. `ZONE_FILTER_ENABLED=true` разрешает вход только в зоне с
+  приоритетом >= `MIN_ZONE_PRIORITY` (иначе `FILTER_SKIP reason=zone`);
+  по умолчанию зоны только видны в журнале и не фильтруют вход.
 - **Риск**: `qty = equity * RISK_PER_TRADE / STOP_PCT`, но не больше
   `equity * LEVERAGE`. Дневные предохранители: `MAX_TRADES_PER_DAY=50`,
   `DAILY_LOSS_LIMIT=3` USD, `MAX_DRAWDOWN_PCT=5%`.
@@ -78,7 +87,7 @@ TAPE_AVG_WINDOW_SEC=60
 ## События JSONL
 
 `START`, `CALIBRATION`, `TAPE_SPIKE`, `SIGNAL`, `FILTER_SKIP` (`quiet`,
-`dead`, `no_direction`, `atr_low`, `atr_high`, `spread`, `volume`,
+`dead`, `no_direction`, `atr_low`, `atr_high`, `spread`, `volume`, `zone`,
 `cooldown`), `POSITION_OPENED`, `TRAIL_ACTIVATED`, `POSITION_CLOSED`
 (`take`/`trail`/`stop`/`guard`), `HALT`, `RECOVER`, `DAY_RESET`, `ERROR`.
 

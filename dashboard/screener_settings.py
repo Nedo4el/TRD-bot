@@ -281,6 +281,7 @@ SCREENER_NOTES: dict[str, str] = {
     ),
     "tape": (
         "Параметры пишутся в robot_tape/.env. Проценты вводятся как 0.3 = 0.3%. "
+        "Зоны: приоритет 3 — POC + круглое, 2 — POC, 1 — круглое. "
         "Изменения подхватятся после перезапуска TapeScalper."
     ),
 }
@@ -733,6 +734,47 @@ SCREENER_FIELDS["tape"] = (
         0,
         1e10,
     ),
+    # --- Зоны ускорения ленты ---
+    EnvField(
+        "POC_ZONE_ENABLED",
+        "Зона POC (объёмный профиль)",
+        "bool",
+        "true",
+        help="Уровень максимального объёма по свечам POC_TF",
+    ),
+    EnvField(
+        "ROUND_ZONE_ENABLED",
+        "Зона круглых чисел",
+        "bool",
+        "true",
+    ),
+    EnvField(
+        "ZONE_FILTER_ENABLED",
+        "Вход только в зонах",
+        "bool",
+        "false",
+        help="Выкл. — зоны пишутся в журнал, но не блокируют вход",
+    ),
+    EnvField(
+        "MIN_ZONE_PRIORITY",
+        "Мин. приоритет зоны (0–3)",
+        "int",
+        "1",
+        0,
+        3,
+        "1 — круглое, 2 — POC, 3 — POC + круглое",
+    ),
+    _pct("POC_ZONE_PCT", "Зона вокруг POC (%)", "0.5", 0.001, 50),
+    _pct("ROUND_ZONE_PCT", "Зона вокруг круглого (%)", "0.5", 0.001, 50),
+    EnvField(
+        "POC_TF",
+        "ТФ профиля POC",
+        "timeframe",
+        "5",
+        choices=("1", "3", "5", "15", "30", "60", "240", "D"),
+    ),
+    EnvField("POC_LOOKBACK_BARS", "Свечей профиля POC", "int", "300", 20, 1000),
+    EnvField("POC_BINS", "Бинов профиля POC", "int", "100", 10, 500),
     # --- Риск ---
     _pct("RISK_PER_TRADE", "Риск на сделку (% депо)", "1", 0.01, 100),
     _pct("STOP_PCT", "Стоп (%)", "0.3", 0.01, 20),

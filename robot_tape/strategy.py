@@ -23,6 +23,7 @@ ATR_LOW = "atr_low"
 ATR_HIGH = "atr_high"
 SPREAD = "spread"
 VOLUME = "volume"
+ZONE = "zone"
 POSITION = "position"
 COOLDOWN = "cooldown"
 
@@ -35,6 +36,7 @@ LOGGED_SKIPS = (
     ATR_HIGH,
     SPREAD,
     VOLUME,
+    ZONE,
     COOLDOWN,
 )
 

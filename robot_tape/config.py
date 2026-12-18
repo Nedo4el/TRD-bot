@@ -101,6 +101,34 @@ class TapeConfig(BaseModel):
         default_factory=lambda: _env_float("MIN_24H_VOLUME_USD", 5_000_000.0),
     )
 
+    # --- Зоны вероятного ускорения ленты ---
+    # POC-уровень (объёмный профиль) и круглые числа; можно включать отдельно
+    poc_zone_enabled: bool = Field(
+        default_factory=lambda: _env_bool("POC_ZONE_ENABLED", True),
+    )
+    round_zone_enabled: bool = Field(
+        default_factory=lambda: _env_bool("ROUND_ZONE_ENABLED", True),
+    )
+    # Вход только в зоне с приоритетом >= MIN_ZONE_PRIORITY
+    zone_filter_enabled: bool = Field(
+        default_factory=lambda: _env_bool("ZONE_FILTER_ENABLED", False),
+    )
+    # 1 — круглое, 2 — POC, 3 — POC + круглое
+    min_zone_priority: int = Field(
+        default_factory=lambda: _env_int("MIN_ZONE_PRIORITY", 1),
+    )
+    poc_tf: str = Field(default_factory=lambda: os.getenv("POC_TF", "5"))
+    poc_lookback_bars: int = Field(
+        default_factory=lambda: _env_int("POC_LOOKBACK_BARS", 300),
+    )
+    poc_bins: int = Field(default_factory=lambda: _env_int("POC_BINS", 100))
+    poc_zone_pct: float = Field(
+        default_factory=lambda: _env_float("POC_ZONE_PCT", 0.005),
+    )
+    round_zone_pct: float = Field(
+        default_factory=lambda: _env_float("ROUND_ZONE_PCT", 0.005),
+    )
+
     # --- Риск ---
     risk_per_trade: float = Field(
         default_factory=lambda: _env_float("RISK_PER_TRADE", 0.01),
@@ -189,6 +217,8 @@ class TapeConfig(BaseModel):
         "trail_activate_pct",
         "max_spread_pct",
         "max_drawdown_pct",
+        "poc_zone_pct",
+        "round_zone_pct",
     )
     @classmethod
     def _fraction_range(cls, v: float) -> float:
@@ -240,11 +270,24 @@ class TapeConfig(BaseModel):
             )
         return v
 
-    @field_validator("max_trades_per_day", "atr_period", "kline_limit")
+    @field_validator(
+        "max_trades_per_day",
+        "atr_period",
+        "kline_limit",
+        "poc_lookback_bars",
+        "poc_bins",
+    )
     @classmethod
     def _positive_int(cls, v: int) -> int:
         if v <= 0:
             raise ValueError("значение должно быть > 0")
+        return v
+
+    @field_validator("min_zone_priority")
+    @classmethod
+    def _priority_range(cls, v: int) -> int:
+        if not (0 <= v <= 3):
+            raise ValueError("MIN_ZONE_PRIORITY должен быть в [0, 3]")
         return v
 
     @field_validator(
@@ -272,6 +315,13 @@ class TapeConfig(BaseModel):
             raise ValueError("MIN_ATR_PCT должен быть меньше MAX_ATR_PCT")
         if self.tape_window_sec > self.tape_avg_window_sec:
             raise ValueError("TAPE_WINDOW_SEC должен быть <= TAPE_AVG_WINDOW_SEC")
+        if self.zone_filter_enabled and not (
+            self.poc_zone_enabled or self.round_zone_enabled
+        ):
+            raise ValueError(
+                "ZONE_FILTER_ENABLED=true требует POC_ZONE_ENABLED или "
+                "ROUND_ZONE_ENABLED"
+            )
         if self.dry_run:
             return
         if not self.api_key or not self.api_secret:
