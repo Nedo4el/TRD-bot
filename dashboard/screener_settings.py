@@ -263,16 +263,17 @@ SCREENER_NOTES: dict[str, str] = {
         "Проценты вводятся как 0.3 = 0.3%. Применится к следующему скану."
     ),
     "netflow": (
-        "Пишет в scanner_netflow/.env. Сканер работает отдельным процессом "
-        "(`uv run python scanner_netflow/main.py`); изменения — после перезапуска."
+        "Пишет в scanner_netflow/.env. Кнопки ▶/⏹ и «＋ Монеты» — прямо на вкладке; "
+        "изменения настроек применятся после перезапуска сканера."
     ),
     "sentiment": (
         "Пишет в scanner_sentiment/.env. Проценты вводятся как 0.5 = 0.5%. "
-        "Сканер работает отдельным процессом; изменения — после перезапуска."
+        "Кнопки ▶/⏹ и «＋ Монеты» — на вкладке; настройки — после перезапуска."
     ),
     "orderbook": (
         "Пишет в scanner_orderbook/.env. Доли вводятся в процентах "
-        "(0.2 = 0.2%). Сканер работает отдельным процессом; перезапустите его."
+        "(0.2 = 0.2%). Кнопки ▶/⏹ и «＋ Монеты» — на вкладке; настройки — "
+        "после перезапуска."
     ),
     "news": (
         "Пишет в scanner_news/.env. RSS-ленты — через запятую. При DRY_RUN=true "
@@ -559,8 +560,12 @@ SCREENER_FIELDS["netflow"] = (
 
 SCREENER_FIELDS["sentiment"] = (
     EnvField("SYMBOL_LIST", "Монеты (через запятую)", "names", "SOL,AVAX,LINK"),
-    EnvField("SENTIMENT_EXTREME_HIGH", "Верхний экстремум (0–100)", "number", "75", 0, 100),
-    EnvField("SENTIMENT_EXTREME_LOW", "Нижний экстремум (0–100)", "number", "25", 0, 100),
+    EnvField(
+        "SENTIMENT_EXTREME_HIGH", "Верхний экстремум (0–100)", "number", "75", 0, 100
+    ),
+    EnvField(
+        "SENTIMENT_EXTREME_LOW", "Нижний экстремум (0–100)", "number", "25", 0, 100
+    ),
     EnvField(
         "MOMENTUM_WINDOW",
         "Окно момента",
@@ -643,7 +648,9 @@ SCREENER_FIELDS["news"] = (
     ),
     EnvField("IMPORTANCE_THRESHOLD", "Порог важности (0–100)", "number", "70", 0, 100),
     EnvField("PANIC_THRESHOLD", "Порог паники (0–100)", "number", "50", 0, 100),
-    EnvField("DEDUP_WINDOW_SEC", "Окно дедупликации (сек)", "number", "3600", 1, 604800),
+    EnvField(
+        "DEDUP_WINDOW_SEC", "Окно дедупликации (сек)", "number", "3600", 1, 604800
+    ),
     EnvField("NEWS_POLL_SEC", "Частота опроса (сек)", "number", "60", 1, 86400),
     EnvField("DRY_RUN", "DRY_RUN (только журнал, без POST)", "bool", "true"),
     EnvField(
@@ -693,17 +700,27 @@ SCREENER_FIELDS["tape"] = (
         1,
         3600,
     ),
-    EnvField("SPIKE_THRESHOLD", "Порог всплеска (сделок/сек)", "number", "500", 0.1, 1e9),
+    EnvField(
+        "SPIKE_THRESHOLD", "Порог всплеска (сделок/сек)", "number", "500", 0.1, 1e9
+    ),
     EnvField("SPIKE_MULTIPLIER", "Множитель к среднему", "number", "3.0", 0.1, 100),
     EnvField("QUIET_THRESHOLD", "Порог тишины (сделок/сек)", "number", "200", 0.1, 1e9),
-    EnvField("DEAD_THRESHOLD", "Порог мёртвой ленты (сделок/сек)", "number", "50", 0.1, 1e9),
+    EnvField(
+        "DEAD_THRESHOLD", "Порог мёртвой ленты (сделок/сек)", "number", "50", 0.1, 1e9
+    ),
     # --- Подтверждение направления ---
     EnvField("CONFIRM_WINDOW_SEC", "Окно подтверждения (сек)", "number", "2", 0.1, 60),
     _pct("MIN_PRICE_MOVE_PCT", "Мин. движение цены (%)", "0.1", 0, 100),
     EnvField("DELTA_CONFIRM", "Подтверждение по дельте", "bool", "true"),
     # --- Фильтры ---
     EnvField("ATR_PERIOD", "Период ATR", "int", "14", 2, 200),
-    EnvField("ATR_TF", "Таймфрейм ATR", "timeframe", "1", choices=("1", "3", "5", "15", "30", "60")),
+    EnvField(
+        "ATR_TF",
+        "Таймфрейм ATR",
+        "timeframe",
+        "1",
+        choices=("1", "3", "5", "15", "30", "60"),
+    ),
     EnvField("KLINE_LIMIT", "Свечей для ATR", "int", "50", 10, 1000),
     _pct("MIN_ATR_PCT", "Мин. ATR (%)", "0.2", 0, 10),
     _pct("MAX_ATR_PCT", "Макс. ATR (%)", "1.5", 0, 20),
@@ -832,11 +849,33 @@ def _default_for(field: EnvField) -> str:
     return field.default
 
 
+def ensure_env_file(name: str) -> bool:
+    """Создать ``.env`` из ``.env.example``, если файла ещё нет.
+
+    Возвращает ``True``, если файл был создан. Секреты из примера остаются
+    пустыми — заполнить их нужно вручную.
+    """
+    env_dir = _env_dir(name)
+    path = env_dir / ".env"
+    if path.exists():
+        return False
+    example = env_dir / ".env.example"
+    if not example.exists():
+        return False
+    path.write_text(
+        example.read_text(encoding="utf-8-sig"),
+        encoding="utf-8",
+    )
+    logger.info("Создан %s из .env.example", path)
+    return True
+
+
 def read_settings(name: str) -> dict[str, str]:
     """Текущие значения полей скринера (из `.env`, иначе дефолт)."""
     fields = fields_for(name)
     if fields is None:
         raise KeyError(name)
+    ensure_env_file(name)
     env = ScreenerEnv(_env_dir(name))
     return {field.key: env.string(field.key, _default_for(field)) for field in fields}
 
@@ -846,6 +885,7 @@ def write_settings(name: str, body: dict[str, Any]) -> dict[str, str]:
     fields = fields_for(name)
     if fields is None:
         raise KeyError(name)
+    ensure_env_file(name)
     allowed = {field.key: field for field in fields}
     updates: dict[str, str] = {}
     for key, value in body.items():

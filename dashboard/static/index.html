@@ -1291,9 +1291,12 @@
   <div class="tab-content" id="contentTape" data-tab="tape">
     <h2>TapeScalper — скальпер по скорости ленты</h2>
     <div class="scr-bar">
+      <button class="primary" id="tapeStart">▶ Запустить</button>
+      <button id="tapeStop" hidden>⏹ Остановить</button>
       <button data-refresh="tape">Обновить</button>
       <button data-settings="tape">⚙ Настройки</button>
       <button id="tapeCoins" title="Добавить/убрать монеты TapeScalper">＋ Монеты</button>
+      <span class="muted scr-meta" id="tapeStatus">—</span>
       <span class="muted scr-meta" id="tapeUpdated">—</span>
     </div>
     <div class="settings-panel env-panel" data-env-panel="tape"></div>
@@ -1412,8 +1415,13 @@
   <div class="tab-content" id="contentNetflow" data-tab="netflow">
     <h2>NetflowScanner — потоки на/с биржи</h2>
     <div class="scr-bar">
+      <button class="primary" data-alt-start="netflow">▶ Запустить</button>
+      <button data-alt-stop="netflow" hidden>⏹ Остановить</button>
+      <button data-alt-scan="netflow">Сканировать</button>
       <button data-refresh="netflow">Обновить</button>
       <button data-settings="netflow">⚙ Настройки</button>
+      <button id="netflowCoins">＋ Монеты</button>
+      <span class="muted scr-meta" id="netflowStatus">—</span>
       <span class="muted scr-meta" id="netflowMeta">—</span>
     </div>
     <div class="settings-panel env-panel" data-env-panel="netflow"></div>
@@ -1432,8 +1440,8 @@
     </div>
     <div class="muted" style="margin-top: 6px; font-size: 12px;">
       Сигналы из журнала <code>logs/netflow_scanner.jsonl</code>.
-      Сканер запускается отдельно:
-      <code>uv run python scanner_netflow/main.py</code>.
+      Сканер запускается кнопкой «▶ Запустить» на этой вкладке, монеты —
+      кнопкой «＋ Монеты» (пишутся в <code>scanner_netflow/.env</code>).
     </div>
   </div>
 
@@ -1441,8 +1449,13 @@
   <div class="tab-content" id="contentSentiment" data-tab="sentiment">
     <h2>SentimentScanner — расхождение настроения и цены</h2>
     <div class="scr-bar">
+      <button class="primary" data-alt-start="sentiment">▶ Запустить</button>
+      <button data-alt-stop="sentiment" hidden>⏹ Остановить</button>
+      <button data-alt-scan="sentiment">Сканировать</button>
       <button data-refresh="sentiment">Обновить</button>
       <button data-settings="sentiment">⚙ Настройки</button>
+      <button id="sentimentCoins">＋ Монеты</button>
+      <span class="muted scr-meta" id="sentimentStatus">—</span>
       <span class="muted scr-meta" id="sentimentMeta">—</span>
     </div>
     <div class="settings-panel env-panel" data-env-panel="sentiment"></div>
@@ -1461,8 +1474,8 @@
     </div>
     <div class="muted" style="margin-top: 6px; font-size: 12px;">
       Сигналы из журнала <code>logs/sentiment_scanner.jsonl</code>.
-      Сканер запускается отдельно:
-      <code>uv run python scanner_sentiment/main.py</code>.
+      Сканер запускается кнопкой «▶ Запустить» на этой вкладке, монеты —
+      кнопкой «＋ Монеты» (пишутся в <code>scanner_sentiment/.env</code>).
     </div>
   </div>
 
@@ -1470,8 +1483,12 @@
   <div class="tab-content" id="contentOrderbook" data-tab="orderbook">
     <h2>OrderbookScanner — спуфинг в стакане</h2>
     <div class="scr-bar">
+      <button class="primary" data-alt-start="orderbook">▶ Запустить</button>
+      <button data-alt-stop="orderbook" hidden>⏹ Остановить</button>
       <button data-refresh="orderbook">Обновить</button>
       <button data-settings="orderbook">⚙ Настройки</button>
+      <button id="orderbookCoins">＋ Монеты</button>
+      <span class="muted scr-meta" id="orderbookStatus">—</span>
       <span class="muted scr-meta" id="orderbookMeta">—</span>
     </div>
     <div class="settings-panel env-panel" data-env-panel="orderbook"></div>
@@ -1491,8 +1508,8 @@
     </div>
     <div class="muted" style="margin-top: 6px; font-size: 12px;">
       Сигналы из журнала <code>logs/orderbook_scanner.jsonl</code>.
-      Сканер запускается отдельно:
-      <code>uv run python scanner_orderbook/main.py</code>.
+      Сканер запускается кнопкой «▶ Запустить» на этой вкладке, монеты —
+      кнопкой «＋ Монеты» (пишутся в <code>scanner_orderbook/.env</code>).
     </div>
   </div>
 
@@ -1500,8 +1517,13 @@
   <div class="tab-content" id="contentNews" data-tab="news">
     <h2>NewsScanner — новости и сигналы</h2>
     <div class="scr-bar">
+      <button class="primary" data-alt-start="news">▶ Запустить</button>
+      <button data-alt-stop="news" hidden>⏹ Остановить</button>
+      <button data-alt-scan="news">Сканировать</button>
       <button data-refresh="news">Обновить</button>
       <button data-settings="news">⚙ Настройки</button>
+      <button id="newsCoins">＋ Монеты</button>
+      <span class="muted scr-meta" id="newsStatus">—</span>
       <span class="muted scr-meta" id="newsMeta">—</span>
     </div>
     <div class="settings-panel env-panel" data-env-panel="news"></div>
@@ -1520,8 +1542,8 @@
     </div>
     <div class="muted" style="margin-top: 6px; font-size: 12px;">
       Сигналы из журнала <code>logs/news_scanner.jsonl</code>.
-      Сканер запускается отдельно:
-      <code>uv run python scanner_news/main.py</code>.
+      Сканер запускается кнопкой «▶ Запустить» на этой вкладке, монеты —
+      кнопкой «＋ Монеты» (пишутся в <code>scanner_news/.env</code>).
     </div>
   </div>
 
@@ -2901,6 +2923,9 @@ document.addEventListener("click", (e) => {
     if (btn.dataset.stop && SCREENER_NAMES.includes(btn.dataset.stop)) {
       stopScan(btn.dataset.stop); return;
     }
+    if (btn.dataset.altStart) { altScannerAction(btn.dataset.altStart, "start"); return; }
+    if (btn.dataset.altStop) { altScannerAction(btn.dataset.altStop, "stop"); return; }
+    if (btn.dataset.altScan) { altScannerAction(btn.dataset.altScan, "scan"); return; }
     if (btn.dataset.gridMode) { setGridMode(btn.dataset.gridMode); return; }
     if (btn.dataset.refresh) {
       const name = btn.dataset.refresh;
@@ -2974,6 +2999,24 @@ let expandedRobots = new Set();
 let bybitSymbols = [];
 let coinsModalRobot = "";
 let coinsTab = "all";
+let scanners = [];
+let scannerSymbolsMap = {};
+let scannerStatusMap = {};
+
+async function loadScanners() {
+  try {
+    const res = await fetch("/api/scanners", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    scanners = data.scanners || [];
+    for (const s of scanners) {
+      scannerSymbolsMap[s.name] = s.symbols || [];
+      scannerStatusMap[s.name] = { running: Boolean(s.running), pid: s.pid || null };
+    }
+  } catch (err) {
+    // список сканеров нужен только для окна монет — молча игнорируем
+  }
+}
 
 async function loadRobots() {
   try {
@@ -3130,25 +3173,35 @@ async function addSymbolToRobot(robot, symbol) {
 }
 
 async function changeRobotCoins(name, payload) {
+  const isScanner = ALT_SCANNER_NAMES.includes(name);
   try {
-    const res = await fetch(
-      "/api/robots/" + encodeURIComponent(name) + "/symbols",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }
-    );
+    const url = isScanner
+      ? "/api/scanners/" + encodeURIComponent(name) + "/symbols"
+      : "/api/robots/" + encodeURIComponent(name) + "/symbols";
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
-    robotSymbolsMap[name] = data.symbols || [];
-    renderRobots();
-    renderCoinsList();
-    const action =
-      payload.remove && payload.remove.length ? "убрана" : "добавлена";
-    const symbol = (payload.remove || payload.add || [""])[0];
-    toast(symbol + " — " + action);
-    loadRobots();
+    const changed = (payload.remove || payload.add || [""])[0];
+    if (isScanner) {
+      scannerSymbolsMap[name] = data.symbols || [];
+      renderCoinsList();
+      const action = payload.remove && payload.remove.length ? "убрана" : "добавлена";
+      toast(changed + " — " + action + (data.message ? "; " + data.message : ""));
+      loadAltScanner(name);
+      loadScanners();
+    } else {
+      robotSymbolsMap[name] = data.symbols || [];
+      renderRobots();
+      renderCoinsList();
+      const action =
+        payload.remove && payload.remove.length ? "убрана" : "добавлена";
+      toast(changed + " — " + action);
+      loadRobots();
+    }
   } catch (err) {
     toast("Не удалось изменить монеты: " + err.message, true);
   }
@@ -3156,7 +3209,8 @@ async function changeRobotCoins(name, payload) {
 
 async function openCoinsModal(name) {
   if (!robots.length) await loadRobots();
-  const names = robots.map((r) => r.name);
+  if (!scanners.length) await loadScanners();
+  const names = robots.map((r) => r.name).concat(scanners.map((s) => s.name));
   coinsModalRobot = name || coinsModalRobot || names[0] || "robot_trend";
   if (!names.includes(coinsModalRobot)) coinsModalRobot = names[0] || coinsModalRobot;
   populateCoinsRobotSelect();
@@ -3164,7 +3218,7 @@ async function openCoinsModal(name) {
   document.querySelectorAll("[data-coins-tab]").forEach((b) => {
     b.classList.toggle("active", b.dataset.coinsTab === coinsTab);
   });
-  $("coinsModalTitle").textContent = "Монеты робота — " + coinsModalRobot;
+  $("coinsModalTitle").textContent = "Монеты — " + coinsModalRobot;
   $("coinsSearch").value = "";
   updateCoinsModalButtons();
   renderCoinsList();
@@ -3174,20 +3228,28 @@ async function openCoinsModal(name) {
 
 function populateCoinsRobotSelect() {
   const select = $("coinsRobotSelect");
-  const names = robots.map((r) => r.name);
-  if (!names.length) {
+  const robotNames = robots.map((r) => r.name);
+  const scannerNames = scanners.map((s) => s.name);
+  if (!robotNames.length && !scannerNames.length) {
     select.innerHTML = '<option value="">Нет роботов</option>';
     return;
   }
-  select.innerHTML = names
-    .map((name) => `<option value="${esc(name)}">${esc(name)}</option>`)
-    .join("");
+  select.innerHTML =
+    robotNames
+      .map((name) => `<option value="${esc(name)}">${esc(name)}</option>`)
+      .join("") +
+    scannerNames
+      .map(
+        (name) =>
+          `<option value="${esc(name)}">${esc(name)} (сканер)</option>`
+      )
+      .join("");
   select.value = coinsModalRobot;
 }
 
 function switchCoinsRobot(name) {
   coinsModalRobot = name;
-  $("coinsModalTitle").textContent = "Монеты робота — " + name;
+  $("coinsModalTitle").textContent = "Монеты — " + name;
   updateCoinsModalButtons();
   renderCoinsList();
 }
@@ -3196,9 +3258,25 @@ function closeCoinsModal() {
   $("coinsModal").classList.remove("show");
 }
 
+function coinsTargetQuote(name) {
+  if (!ALT_SCANNER_NAMES.includes(name)) return "pair";
+  const spec = scanners.find((s) => s.name === name);
+  return (spec && spec.quote) || "pair";
+}
+
 function updateCoinsModalButtons() {
-  const robot = robots.find((r) => r.name === coinsModalRobot);
-  const running = Boolean(robot && robot.running);
+  const isScanner = ALT_SCANNER_NAMES.includes(coinsModalRobot);
+  let running = false;
+  if (isScanner) {
+    const st = scannerStatusMap[coinsModalRobot];
+    running = Boolean(st && st.running);
+  } else {
+    const robot = robots.find((r) => r.name === coinsModalRobot);
+    running = Boolean(robot && robot.running);
+  }
+  $("coinsStartBtn").textContent = isScanner
+    ? "▶ Запустить сканер"
+    : "▶ Запустить робота";
   $("coinsStartBtn").style.display = running ? "none" : "";
   $("coinsStopBtn").style.display = running ? "" : "none";
 }
@@ -3225,7 +3303,14 @@ async function loadBybitSymbols(force) {
 function renderCoinsList() {
   const list = $("coinsList");
   const q = $("coinsSearch").value.trim().toUpperCase();
-  const selected = new Set(robotSymbolsMap[coinsModalRobot] || []);
+  const isScanner = ALT_SCANNER_NAMES.includes(coinsModalRobot);
+  const quote = coinsTargetQuote(coinsModalRobot);
+  const rawSelected = isScanner
+    ? (scannerSymbolsMap[coinsModalRobot] || [])
+    : (robotSymbolsMap[coinsModalRobot] || []);
+  const selected = new Set(
+    rawSelected.map((sym) => (quote === "coin" ? sym + "USDT" : sym))
+  );
   const bybitMap = new Map(bybitSymbols.map((s) => [s.symbol, s]));
   let items = bybitSymbols;
   if (coinsTab === "selected") {
@@ -3277,7 +3362,13 @@ function renderCoinsList() {
   list.querySelectorAll("[data-coin]").forEach((row) => {
     row.addEventListener("click", () => {
       const symbol = row.dataset.coin;
-      const has = (robotSymbolsMap[coinsModalRobot] || []).includes(symbol);
+      const current = isScanner
+        ? (scannerSymbolsMap[coinsModalRobot] || [])
+        : (robotSymbolsMap[coinsModalRobot] || []);
+      const raw = quote === "coin" && symbol.endsWith("USDT")
+        ? symbol.slice(0, -4)
+        : symbol;
+      const has = current.includes(raw) || current.includes(symbol);
       changeRobotCoins(
         coinsModalRobot,
         has ? { remove: [symbol] } : { add: [symbol] }
@@ -3295,6 +3386,7 @@ async function startRobot(name) {
     if (!res.ok || !data.ok) throw new Error(data.message || data.error || "HTTP " + res.status);
     toast("Робот " + name + " запущен");
     setTimeout(loadRobots, 500);
+    if (name === "robot_tape") setTimeout(loadTape, 500);
     updateCoinsModalButtons();
   } catch (err) {
     toast("Ошибка запуска: " + err.message, true);
@@ -3310,6 +3402,7 @@ async function stopRobot(name) {
     if (!res.ok || !data.ok) throw new Error(data.message || data.error || "HTTP " + res.status);
     toast("Робот " + name + " остановлен");
     setTimeout(loadRobots, 500);
+    if (name === "robot_tape") setTimeout(loadTape, 500);
     updateCoinsModalButtons();
   } catch (err) {
     toast("Ошибка остановки: " + err.message, true);
@@ -3919,9 +4012,48 @@ async function loadAltScanner(name) {
   }
 }
 
+async function altScannerAction(name, action) {
+  const labels = { start: "Сканер запущен", stop: "Сканер остановлен", scan: "Скан выполнен" };
+  try {
+    const res = await fetch(
+      "/api/scanners/" + encodeURIComponent(name) + "/" + action,
+      { method: "POST" }
+    );
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      throw new Error(data.message || data.error || "HTTP " + res.status);
+    }
+    toast(data.message || labels[action] || "Готово");
+    await loadAltScanner(name);
+    await loadScanners();
+    if (coinsModalRobot === name) {
+      updateCoinsModalButtons();
+      renderCoinsList();
+    }
+  } catch (err) {
+    toast("Ошибка: " + err.message, true);
+    await loadAltScanner(name);
+  }
+}
+
 function renderAltScanner(name, data) {
   const meta = $(name + "Meta");
   const items = data.items || [];
+  scannerSymbolsMap[name] = data.symbols || [];
+  scannerStatusMap[name] = {
+    running: Boolean(data.running),
+    pid: data.pid || null,
+  };
+  const status = $(name + "Status");
+  if (status) {
+    status.textContent = data.running
+      ? "работает" + (data.pid ? " · pid " + data.pid : "")
+      : "остановлен";
+  }
+  const startBtn = document.querySelector(`[data-alt-start="${name}"]`);
+  if (startBtn) startBtn.hidden = Boolean(data.running);
+  const stopBtn = document.querySelector(`[data-alt-stop="${name}"]`);
+  if (stopBtn) stopBtn.hidden = !data.running;
   if (meta) {
     meta.textContent = items.length
       ? "обновлено " + fmtClock(data.last_event) + " · сигналов: " + (data.count || 0)
@@ -4036,11 +4168,17 @@ function tapeEventDetail(e) {
 function renderTape(data) {
   const s = data.summary || {};
   const st = data.state || {};
+  const robot = data.robot || {};
   const cooldown = st.cooldown_until && typeof st.cooldown_until === "object"
     ? Object.keys(st.cooldown_until).length : 0;
   $("tapeUpdated").textContent = s.last_event
     ? "последнее событие " + fmtClock(s.last_event)
     : "событий пока нет";
+  $("tapeStart").hidden = Boolean(robot.running);
+  $("tapeStop").hidden = !robot.running;
+  $("tapeStatus").textContent = robot.running
+    ? "работает" + (robot.pid ? " · pid " + robot.pid : "")
+    : "остановлен";
 
   const p = data.position;
   $("tapePosition").innerHTML = p
@@ -4206,6 +4344,14 @@ $("addCoinBtn").addEventListener("click", () => openCoinsModal(""));
 $("grid1Coins").addEventListener("click", () => openCoinsModal("robot_grid1"));
 $("fast01Coins").addEventListener("click", () => openCoinsModal("robot_fast01"));
 $("tapeCoins").addEventListener("click", () => openCoinsModal("robot_tape"));
+$("tapeStart").addEventListener("click", () => startRobot("robot_tape"));
+$("tapeStop").addEventListener("click", () => stopRobot("robot_tape"));
+for (const scannerName of ALT_SCANNER_NAMES) {
+  const coinsBtn = $(scannerName + "Coins");
+  if (coinsBtn) {
+    coinsBtn.addEventListener("click", () => openCoinsModal(scannerName));
+  }
+}
 $("grid1Symbol").addEventListener("change", () => loadGrid1($("grid1Symbol").value));
 $("volatilityScan").addEventListener("click", scanVolatility);
 $("volatilityRefresh").addEventListener("click", loadVolatility);
@@ -4250,11 +4396,15 @@ $("coinsModal").addEventListener("click", (e) => {
 });
 $("coinsStartBtn").addEventListener("click", () => {
   const name = coinsModalRobot;
-  if (name) startRobot(name);
+  if (!name) return;
+  if (ALT_SCANNER_NAMES.includes(name)) altScannerAction(name, "start");
+  else startRobot(name);
 });
 $("coinsStopBtn").addEventListener("click", () => {
   const name = coinsModalRobot;
-  if (name) stopRobot(name);
+  if (!name) return;
+  if (ALT_SCANNER_NAMES.includes(name)) altScannerAction(name, "stop");
+  else stopRobot(name);
 });
 document.querySelectorAll("[data-coins-tab]").forEach((btn) => {
   btn.addEventListener("click", () => {

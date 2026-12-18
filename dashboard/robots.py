@@ -417,6 +417,22 @@ def _start_all(
     return True, f"Робот {robot_name} запущен: {', '.join(started)}"
 
 
+def _ensure_robot_env(robot_name: str) -> None:
+    """Создать ``.env`` робота из ``.env.example``, если его ещё нет."""
+    env_dir = PROJECT_ROOT / robot_name
+    path = env_dir / ".env"
+    if path.exists():
+        return
+    example = env_dir / ".env.example"
+    if not example.exists():
+        return
+    path.write_text(
+        example.read_text(encoding="utf-8-sig"),
+        encoding="utf-8",
+    )
+    logger.info("Создан %s из .env.example", path)
+
+
 def start_robot(robot_name: str) -> tuple[bool, str]:
     """Запустить робота на всех его монетах. Возвращает (успех, сообщение).
 
@@ -427,6 +443,7 @@ def start_robot(robot_name: str) -> tuple[bool, str]:
     if not robot_path.exists():
         return False, f"Робот {robot_name} не найден"
 
+    _ensure_robot_env(robot_name)
     symbols = get_robot_symbols(robot_name)
     if not symbols:
         return False, f"У робота {robot_name} не выбраны монеты"

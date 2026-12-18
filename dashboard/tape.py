@@ -15,6 +15,7 @@ from typing import Any
 from dotenv import dotenv_values
 
 from dashboard.config import PROJECT_ROOT
+from dashboard.robots import get_robot_status
 
 BOT_DIR = PROJECT_ROOT / "robot_tape"
 MSK = timezone(timedelta(hours=3))
@@ -227,6 +228,7 @@ def dashboard_payload(events: list[dict[str, Any]] | None = None) -> dict[str, A
     items = load_events() if events is None else events
     rows = trades(items)
     state, position = _load_state()
+    robot = get_robot_status("robot_tape")
     return {
         "ok": True,
         "summary": build_summary(items),
@@ -234,4 +236,9 @@ def dashboard_payload(events: list[dict[str, Any]] | None = None) -> dict[str, A
         "events": list(reversed(items[-MAX_LOG_EVENTS:])),
         "position": position,
         "state": state,
+        "robot": {
+            "name": robot.name,
+            "running": robot.running,
+            "pid": robot.pid,
+        },
     }

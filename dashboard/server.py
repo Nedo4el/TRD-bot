@@ -20,8 +20,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
-from dashboard import alt_scanners
-from dashboard import tiger
+from dashboard import alt_scanners, tiger
 from dashboard import volatility as volatility_scan
 from dashboard.auto_scan import (
     INTERVALS as AUTO_INTERVALS,
@@ -35,7 +34,6 @@ from dashboard.fast01 import dashboard_payload as fast01_payload
 from dashboard.fetcher import DashboardFetcher
 from dashboard.grid1 import dashboard_payload as grid1_payload
 from dashboard.grid1 import set_mode as grid1_set_mode
-from dashboard.tape import dashboard_payload as tape_payload
 from dashboard.health import build_robot_health
 from dashboard.hold_status import build_hold_status
 from dashboard.impulse_mode import ImpulseModeSettings
@@ -60,6 +58,7 @@ from dashboard.screener_settings import (
 from dashboard.settings import AllCoinsSettings, ImpulseSettings
 from dashboard.store import SignalStore, now_iso
 from dashboard.symbols import SymbolsCache
+from dashboard.tape import dashboard_payload as tape_payload
 from dashboard.trade_store import TradeStore
 
 logger = logging.getLogger(__name__)
@@ -572,10 +571,90 @@ async def api_alt_scanner(request: Request) -> JSONResponse:
     """Последние сигналы нового сканера из его JSONL-журнала."""
     name = request.path_params.get("name", "").strip()
     if name not in alt_scanners.SCANNERS:
-        return JSONResponse(
-            {"ok": False, "error": "unknown scanner"}, status_code=404
-        )
+        return JSONResponse({"ok": False, "error": "unknown scanner"}, status_code=404)
     return JSONResponse(alt_scanners.dashboard_payload(name), headers=_NO_CACHE)
+
+
+async def api_scanners_list(request: Request) -> JSONResponse:
+    """Список новых сканеров с их монетами и статусом процесса."""
+    return JSONResponse(
+        {"ok": True, "scanners": alt_scanners.scanners_summary()},
+        headers=_NO_CACHE,
+    )
+
+
+def _scanner_action_response(name: str, ok: bool, message: str) -> JSONResponse:
+    """Ответ на действие со сканером (запуск/остановка/скан)."""
+    return JSONResponse(
+        {"ok": ok, "scanner": name, "message": message},
+        status_code=200 if ok else 400,
+        headers=_NO_CACHE,
+    )
+
+
+async def api_alt_scanner_start(request: Request) -> JSONResponse:
+    """Запустить процесс нового сканера."""
+    name = request.path_params.get("name", "").strip()
+    if name not in alt_scanners.SCANNERS:
+        return JSONResponse({"ok": False, "error": "unknown scanner"}, status_code=404)
+    ok, message = alt_scanners.start_scanner(name)
+    return _scanner_action_response(name, ok, message)
+
+
+async def api_alt_scanner_stop(request: Request) -> JSONResponse:
+    """Остановить процесс нового сканера."""
+    name = request.path_params.get("name", "").strip()
+    if name not in alt_scanners.SCANNERS:
+        return JSONResponse({"ok": False, "error": "unknown scanner"}, status_code=404)
+    ok, message = alt_scanners.stop_scanner(name)
+    return _scanner_action_response(name, ok, message)
+
+
+async def api_alt_scanner_scan(request: Request) -> JSONResponse:
+    """Один проход сканера (``--once``) по кнопке «Сканировать»."""
+    name = request.path_params.get("name", "").strip()
+    if name not in alt_scanners.SCANNERS:
+        return JSONResponse({"ok": False, "error": "unknown scanner"}, status_code=404)
+    ok, message = await asyncio.to_thread(alt_scanners.run_once_scanner, name)
+    return _scanner_action_response(name, ok, message)
+
+
+async def api_alt_scanner_symbols(request: Request) -> JSONResponse:
+    """Изменить список монет сканера: ``symbols`` / ``add`` / ``remove``."""
+    name = request.path_params.get("name", "").strip()
+    if name not in alt_scanners.SCANNERS:
+        return JSONResponse({"ok": False, "error": "unknown scanner"}, status_code=404)
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse(
+            {"ok": False, "error": "JSON object required"}, status_code=400
+        )
+    was_running = alt_scanners.status(name)["running"]
+    try:
+        updated = alt_scanners.change_symbols(name, body)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    if was_running:
+        alt_scanners.stop_scanner(name)
+        if alt_scanners.symbols(name):
+            alt_scanners.start_scanner(name)
+            message = "Монеты сохранены, сканер перезапущен"
+        else:
+            message = "Монеты сохранены, сканер остановлен (список пуст)"
+    else:
+        message = "Монеты сохранены"
+    return JSONResponse(
+        {
+            "ok": True,
+            "scanner": name,
+            "symbols": updated,
+            "message": message,
+        },
+        headers=_NO_CACHE,
+    )
 
 
 async def api_grid1_mode(request: Request) -> JSONResponse:
@@ -1140,7 +1219,16 @@ def create_app() -> Starlette:
         ),
         Route("/api/fast01", api_fast01),
         Route("/api/tape", api_tape),
+        Route("/api/scanners", api_scanners_list),
         Route("/api/scanners/{name}", api_alt_scanner),
+        Route("/api/scanners/{name}/start", api_alt_scanner_start, methods=["POST"]),
+        Route("/api/scanners/{name}/stop", api_alt_scanner_stop, methods=["POST"]),
+        Route("/api/scanners/{name}/scan", api_alt_scanner_scan, methods=["POST"]),
+        Route(
+            "/api/scanners/{name}/symbols",
+            api_alt_scanner_symbols,
+            methods=["POST"],
+        ),
         Route("/api/grid1", api_grid1),
         Route("/api/grid1/mode", api_grid1_mode, methods=["POST"]),
         Route("/api/volatility", api_volatility),
