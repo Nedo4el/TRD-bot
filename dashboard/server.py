@@ -583,6 +583,17 @@ async def api_scanners_list(request: Request) -> JSONResponse:
     )
 
 
+async def api_algobigg_signals(request: Request) -> JSONResponse:
+    """Сигналы AlgoBiggScanner по типу: ``/api/signals/whale`` или ``/bot``."""
+    kind = request.path_params.get("kind", "").strip().lower()
+    if kind not in alt_scanners.ALGOBIGG_SIGNAL_EVENTS:
+        return JSONResponse(
+            {"ok": False, "error": "unknown signal type (whale|bot)"},
+            status_code=404,
+        )
+    return JSONResponse(alt_scanners.signal_payload(kind), headers=_NO_CACHE)
+
+
 def _scanner_action_response(name: str, ok: bool, message: str) -> JSONResponse:
     """Ответ на действие со сканером (запуск/остановка/скан)."""
     return JSONResponse(
@@ -1195,6 +1206,7 @@ def create_app() -> Starlette:
         Route("/api/signals/clear", api_signals_clear, methods=["POST"]),
         Route("/api/signals/pin", api_signal_pin, methods=["POST"]),
         Route("/api/signals/delete", api_signal_delete, methods=["POST"]),
+        Route("/api/signals/{kind}", api_algobigg_signals),
         Route("/api/trend-signals", api_trend_signals),
         Route("/api/signal", api_signal_receive, methods=["POST"]),
         Route("/api/poc-signals", api_poc_signals),

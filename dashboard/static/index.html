@@ -526,6 +526,7 @@
       <button class="tab-btn" data-tab="sentiment">Sentiment</button>
       <button class="tab-btn" data-tab="orderbook">Стакан</button>
       <button class="tab-btn" data-tab="news">Новости</button>
+      <button class="tab-btn" data-tab="algobigg">AlgoBigg</button>
       <div class="tabs-break" aria-hidden="true"></div>
       <button class="tab-btn" data-tab="fast01">Fast01</button>
       <button class="tab-btn" data-tab="grid1">GRID1</button>
@@ -1547,6 +1548,59 @@
     </div>
   </div>
 
+  <!-- ==================== ALGOBIGG ==================== -->
+  <div class="tab-content" id="contentAlgobigg" data-tab="algobigg">
+    <h2>AlgoBiggScanner — киты (WHALE) и торговые роботы (BOT)</h2>
+    <div class="scr-bar">
+      <button class="primary" data-alt-start="algobigg">▶ Запустить</button>
+      <button data-alt-stop="algobigg" hidden>⏹ Остановить</button>
+      <button data-alt-scan="algobigg">Сканировать</button>
+      <button data-refresh="algobigg">Обновить</button>
+      <button data-settings="algobigg">⚙ Настройки</button>
+      <button id="algobiggCoins">＋ Монеты</button>
+      <span class="muted scr-meta" id="algobiggStatus">—</span>
+      <span class="muted scr-meta" id="algobiggMeta">—</span>
+    </div>
+    <div class="settings-panel env-panel" data-env-panel="algobigg"></div>
+    <h3 style="margin-top: 8px;">WHALE_ACTIVITY — крупный игрок</h3>
+    <div class="table-wrap" style="max-height: 38vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Время (МСК)</th><th>Монета</th><th>Направление</th><th>Объём×</th>
+            <th>ΔOI %</th><th>ΔЦена %</th><th>Спот×</th><th>Поглощение</th>
+            <th>Уверенность</th>
+          </tr>
+        </thead>
+        <tbody id="algobiggWhaleRows">
+          <tr><td colspan="9" class="empty">Сигналов пока нет</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3 style="margin-top: 14px;">BOT_ACTIVITY — торговые роботы</h3>
+    <div class="table-wrap" style="max-height: 38vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Время (МСК)</th><th>Монета</th><th>Лента/с</th><th>QTR</th>
+            <th>Кластеры</th><th>Спуфинг</th><th>Churn</th><th>Уверенность</th>
+          </tr>
+        </thead>
+        <tbody id="algobiggBotRows">
+          <tr><td colspan="8" class="empty">Сигналов пока нет</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Сигналы из журнала <code>logs/activity_scanner.jsonl</code>: отдельно
+      <code>WHALE_SIGNAL</code>/<code>BASIS_DIVERGENCE</code> и
+      <code>BOT_SIGNAL</code>. Сканер запускается кнопкой «▶ Запустить» на этой
+      вкладке, монеты — кнопкой «＋ Монеты» (пишутся в
+      <code>scanner_algobigg/.env</code>, формат пар <code>SOLUSDT</code>).
+      API: <code>/api/signals/whale</code>, <code>/api/signals/bot</code>.
+    </div>
+  </div>
+
   <!-- ==================== РОБОТЫ ==================== -->
   <div class="tab-content" id="contentRobots" data-tab="robots">
     <h2>Роботы</h2>
@@ -2533,6 +2587,7 @@ const SCREENER_TITLES = {
   sentiment: "SentimentScanner",
   orderbook: "OrderbookScanner",
   news: "NewsScanner",
+  algobigg: "AlgoBiggScanner",
   tape: "TapeScalper",
 };
 
@@ -3997,7 +4052,7 @@ function renderVolatility(data) {
 }
 
 // ==================== Новые сканеры (логи JSONL) ====================
-const ALT_SCANNER_NAMES = ["netflow", "sentiment", "orderbook", "news"];
+const ALT_SCANNER_NAMES = ["netflow", "sentiment", "orderbook", "news", "algobigg"];
 
 async function loadAltScanner(name) {
   const meta = $(name + "Meta");
@@ -4060,6 +4115,10 @@ function renderAltScanner(name, data) {
       : (data.exists
         ? "журнал пуст · сигналов пока нет"
         : "журнал ещё не создан");
+  }
+  if (name === "algobigg") {
+    renderAlgobigg(items);
+    return;
   }
   const body = $(name + "Rows");
   if (!body) return;
@@ -4138,6 +4197,66 @@ function renderAltScanner(name, data) {
         <td>${link}</td>
       </tr>`;
     }).join("");
+  }
+}
+
+function renderAlgobigg(items) {
+  const num = (v, d = 2) => (v === null || v === undefined || !Number.isFinite(Number(v)))
+    ? "—" : Number(v).toFixed(d);
+  const signed = (v, d = 2) => (v === null || v === undefined || !Number.isFinite(Number(v)))
+    ? "—" : (Number(v) >= 0 ? "+" : "") + Number(v).toFixed(d) + "%";
+  const isBot = (e) => e.type === "BOT_ACTIVITY" || e.event === "BOT_SIGNAL";
+  const whale = items.filter((e) => !isBot(e));
+  const bot = items.filter(isBot);
+
+  const whaleBody = $("algobiggWhaleRows");
+  if (whaleBody) {
+    whaleBody.innerHTML = whale.length
+      ? whale.map((e) => {
+          const isBasis = e.type === "BASIS_DIVERGENCE" || e.event === "BASIS_DIVERGENCE";
+          const dir = String(e.direction_hint || "").toLowerCase();
+          const dirCls = dir === "long" ? "chg-up" : (dir === "short" ? "chg-dn" : "muted");
+          const vol = isBasis ? "—" : num(e.volume_ratio, 2) + "×";
+          const oi = isBasis ? "—" : signed(e.oi_change_pct, 2);
+          const price = isBasis ? "basis " + signed(e.basis_pct, 3) : signed(e.price_change_pct, 2);
+          const spot = e.spot_volume_ratio === null || e.spot_volume_ratio === undefined
+            ? (isBasis ? "—" : "нет спота")
+            : num(e.spot_volume_ratio, 2) + "×";
+          const absorp = isBasis ? "BASIS_DIVERGENCE" : (e.absorption || "—");
+          return `<tr>
+            <td class="time">${fmtTime(e.ts)}</td>
+            <td><b>${esc(e.symbol || "")}</b></td>
+            <td class="${dirCls}">${esc(e.direction_hint || "—")}</td>
+            <td>${vol}</td>
+            <td>${oi}</td>
+            <td>${price}</td>
+            <td>${spot}</td>
+            <td class="muted">${esc(absorp)}</td>
+            <td>${num(e.confidence, 2)}</td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="9" class="empty">WHALE-сигналов пока нет — сканер ещё не записал события</td></tr>`;
+  }
+
+  const botBody = $("algobiggBotRows");
+  if (botBody) {
+    botBody.innerHTML = bot.length
+      ? bot.map((e) => {
+          const spoof = e.spoofing_detected
+            ? `${esc(e.spoofing_side || "?")} @ ${fmtPrice(e.spoofing_price)}`
+            : "—";
+          return `<tr>
+            <td class="time">${fmtTime(e.ts)}</td>
+            <td><b>${esc(e.symbol || "")}</b></td>
+            <td>${num(e.tape_speed, 0)}</td>
+            <td>${num(e.qtr, 1)}</td>
+            <td>${num(e.identical_clusters, 0)}</td>
+            <td class="${e.spoofing_detected ? "chg-dn" : "muted"}">${spoof}</td>
+            <td>${num(e.churn_events, 0)}</td>
+            <td>${num(e.confidence, 2)}</td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="8" class="empty">BOT-сигналов пока нет — сканер ещё не записал события</td></tr>`;
   }
 }
 
@@ -4281,6 +4400,7 @@ const TAB_LOADERS = {
   sentiment: () => loadAltScanner("sentiment"),
   orderbook: () => loadAltScanner("orderbook"),
   news: () => loadAltScanner("news"),
+  algobigg: () => loadAltScanner("algobigg"),
   robots: () => { loadRobots(); switchRobotSubTab("robots"); },
   hold: () => switchHoldRobot(holdRobot),
   positions: loadPositions,
@@ -5013,6 +5133,7 @@ setInterval(() => {
   if ($("contentExtremes").classList.contains("active") ||
       $("contentStreak").classList.contains("active")) loadLevels();
   if ($("contentHold").classList.contains("active")) loadHoldStatus();
+  if ($("contentAlgobigg").classList.contains("active")) loadAltScanner("algobigg");
 }, 10000);
 setInterval(() => {
   if ($("robotSubContentHealth").classList.contains("active")) loadHealth();

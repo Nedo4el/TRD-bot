@@ -76,6 +76,22 @@ SCANNERS: dict[str, dict[str, Any]] = {
         "default_symbols": ("SOL", "AVAX", "LINK"),
         "once": True,
     },
+    "algobigg": {
+        "title": "AlgoBiggScanner — киты и торговые роботы",
+        "dir": "scanner_algobigg",
+        "module": "scanner_algobigg.main",
+        "default_log": "logs/activity_scanner.jsonl",
+        "events": ("WHALE_SIGNAL", "BOT_SIGNAL", "BASIS_DIVERGENCE"),
+        "quote": "pair",
+        "default_symbols": (),
+        "once": True,
+    },
+}
+
+# Типы сигналов AlgoBiggScanner для GET /api/signals/whale|bot.
+ALGOBIGG_SIGNAL_EVENTS: dict[str, tuple[str, ...]] = {
+    "whale": ("WHALE_SIGNAL", "BASIS_DIVERGENCE"),
+    "bot": ("BOT_SIGNAL",),
 }
 
 ALT_SCANNER_NAMES: tuple[str, ...] = tuple(SCANNERS)
@@ -347,6 +363,32 @@ def dashboard_payload(name: str) -> dict[str, Any]:
         "symbols": symbols(name),
         "quote": spec["quote"],
         "once_supported": bool(spec.get("once")),
+    }
+
+
+def signal_payload(kind: str) -> dict[str, Any]:
+    """Сигналы AlgoBiggScanner одного типа: ``whale`` или ``bot``."""
+    if kind not in ALGOBIGG_SIGNAL_EVENTS:
+        raise KeyError(kind)
+    wanted = set(ALGOBIGG_SIGNAL_EVENTS[kind])
+    events = load_events("algobigg")
+    signals = [event for event in events if event.get("event") in wanted]
+    last_ts = str(signals[-1].get("ts") or "") if signals else ""
+    st = status("algobigg")
+    path = log_path("algobigg")
+    return {
+        "ok": True,
+        "scanner": "algobigg",
+        "signal_type": kind,
+        "items": list(reversed(signals[-MAX_ITEMS:])),
+        "count": len(signals),
+        "last_event": last_ts,
+        "exists": path.exists(),
+        "path": str(path),
+        "running": st["running"],
+        "pid": st["pid"],
+        "symbols": symbols("algobigg"),
+        "quote": SCANNERS["algobigg"]["quote"],
     }
 
 

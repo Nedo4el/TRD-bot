@@ -284,6 +284,11 @@ SCREENER_NOTES: dict[str, str] = {
         "Зоны: приоритет 3 — POC + круглое, 2 — POC, 1 — круглое. "
         "Изменения подхватятся после перезапуска TapeScalper."
     ),
+    "algobigg": (
+        "Пишет в scanner_algobigg/.env. Проценты вводятся как 0.5 = 0.5%. "
+        "WHALE — 1m-свечи + OI + спот, BOT — WS сделок и стакана. "
+        "Кнопки ▶/⏹ и «＋ Монеты» — на вкладке; настройки — после перезапуска."
+    ),
 }
 
 
@@ -297,6 +302,7 @@ EXTRA_ENV_DIRS: dict[str, str] = {
     "orderbook": "scanner_orderbook",
     "news": "scanner_news",
     "tape": "robot_tape",
+    "algobigg": "scanner_algobigg",
 }
 
 
@@ -810,6 +816,96 @@ SCREENER_FIELDS["tape"] = (
     ),
     EnvField("RECV_WINDOW", "RECV_WINDOW (мс)", "int", "10000", 1000, 60000),
     EnvField("TIME_SYNC", "Синхронизация времени", "bool", "true"),
+)
+
+
+SCREENER_FIELDS["algobigg"] = (
+    EnvField(
+        "SYMBOL_LIST",
+        "Пары (через запятую, формат SOLUSDT)",
+        "names",
+        "",
+    ),
+    # --- WHALE_ACTIVITY ---
+    EnvField("WHALE_ENABLED", "WHALE_ACTIVITY включён", "bool", "true"),
+    EnvField("WHALE_VOLUME_MULT", "Всплеск объёма (× SMA20)", "number", "3.0", 0.1, 1000),
+    _pct(
+        "WHALE_OI_CHANGE_PCT",
+        "Мин. |ΔOI| за 3 свечи (%)",
+        "0.5",
+        0.001,
+        100,
+    ),
+    EnvField("WHALE_SPOT_VOLUME_MULT", "Спот-объём (× SMA20)", "number", "1.5", 0, 1000),
+    _pct(
+        "WHALE_WICK_RATIO",
+        "Поглощение: тень от диапазона (%)",
+        "50",
+        1,
+        100,
+    ),
+    _pct("WHALE_PREMIUM_PCT", "Премия Coinbase (%)", "0.05", 0, 10),
+    EnvField(
+        "COINBASE_ENABLED",
+        "Проверять Coinbase premium",
+        "bool",
+        "false",
+        help="Внешний API; ошибки не ломают сигнал",
+    ),
+    EnvField(
+        "COINBASE_API_URL",
+        "Coinbase API URL",
+        "text",
+        "https://api.exchange.coinbase.com/products/{symbol}/ticker",
+    ),
+    # --- BOT_ACTIVITY ---
+    EnvField("BOT_ENABLED", "BOT_ACTIVITY включён", "bool", "true"),
+    EnvField("BOT_TAPE_SPEED", "Скорость ленты (сделок/сек)", "number", "500", 0.1, 1e7),
+    EnvField("BOT_QTR_MIN", "QTR (котировок/сделок за 60с)", "number", "10", 0, 1e6),
+    EnvField("BOT_CLUSTER_SIZE", "Кластер одинаковых сделок (шт)", "int", "5", 1, 100000),
+    EnvField(
+        "BOT_CLUSTER_WINDOW_SEC",
+        "Окно кластеров (сек)",
+        "number",
+        "5",
+        0.1,
+        3600,
+    ),
+    _pct("BOT_LARGE_ORDER_PCT", "Крупный ордер (% стакана)", "5", 0.01, 100),
+    EnvField("BOT_CANCEL_WINDOW_SEC", "Окно отмены спуфа (сек)", "number", "2", 0.1, 600),
+    _pct("BOT_PROXIMITY_PCT", "Близость ордера к цене (%)", "0.2", 0.001, 50),
+    EnvField("BOT_CHURN_MIN", "Churn: обновлений стакана", "int", "50", 1, 1000000),
+    EnvField("BOT_CHURN_WINDOW_SEC", "Окно churn (сек)", "number", "10", 0.1, 3600),
+    # --- Общие ---
+    _pct("BASIS_THRESHOLD", "Порог basis perp/spot (%)", "0.1", 0.0001, 50),
+    EnvField("UPDATE_INTERVAL_SEC", "Интервал проверки (сек)", "number", "5", 0.1, 86400),
+    EnvField(
+        "DRY_RUN",
+        "DRY_RUN (только журнал, без отправки)",
+        "bool",
+        "true",
+    ),
+    EnvField("LOG_FILTER_SKIPS", "Писать FILTER_SKIP в журнал", "bool", "true"),
+    # --- Инфраструктура ---
+    EnvField(
+        "CATEGORY",
+        "Категория Bybit",
+        "timeframe",
+        "linear",
+        choices=("linear", "spot"),
+    ),
+    EnvField("TESTNET", "TESTNET", "bool", "false"),
+    EnvField(
+        "ORDERBOOK_DEPTH",
+        "Глубина стакана",
+        "timeframe",
+        "50",
+        choices=("1", "50", "200", "500"),
+    ),
+    EnvField("RECV_WINDOW", "RECV_WINDOW (мс)", "int", "10000", 1000, 60000),
+    EnvField("TIME_SYNC", "Синхронизация времени", "bool", "true"),
+    EnvField("KLINE_LIMIT", "Свечей 1m для расчёта", "int", "30", 5, 1000),
+    EnvField("REQUEST_TIMEOUT_SEC", "Таймаут запроса (сек)", "number", "5", 1, 120),
 )
 
 
