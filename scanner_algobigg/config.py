@@ -72,9 +72,7 @@ class ActivityConfig(BaseModel):
     bot_tape_speed: float = Field(
         default_factory=lambda: _env_float("BOT_TAPE_SPEED", 500.0)
     )
-    bot_qtr_min: float = Field(
-        default_factory=lambda: _env_float("BOT_QTR_MIN", 10.0)
-    )
+    bot_qtr_min: float = Field(default_factory=lambda: _env_float("BOT_QTR_MIN", 10.0))
     bot_cluster_size: int = Field(
         default_factory=lambda: _env_int("BOT_CLUSTER_SIZE", 5)
     )

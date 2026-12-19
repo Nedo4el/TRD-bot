@@ -487,8 +487,7 @@ class ActivityScanner:
                 self._log_error(name, exc)
 
         spot_ok = not has_spot or (
-            spot_ratio is not None
-            and spot_ratio >= self.cfg.whale_spot_volume_mult
+            spot_ratio is not None and spot_ratio >= self.cfg.whale_spot_volume_mult
         )
         if has_spot and not spot_ok:
             self._filter_skip(
@@ -817,8 +816,8 @@ class ActivityScanner:
             }
         for (side, price), qty in current.items():
             key = (side, price)
-            order = state.tracked.get(key)
-            if order is None:
+            tracked = state.tracked.get(key)
+            if tracked is None:
                 distance = abs(state.mid - price) / state.mid
                 state.tracked[key] = _TrackedOrder(
                     side=side,
@@ -831,8 +830,8 @@ class ActivityScanner:
                     peak_qty=qty,
                 )
             else:
-                order.qty = qty
-                order.peak_qty = max(order.peak_qty, qty)
+                tracked.qty = qty
+                tracked.peak_qty = max(tracked.peak_qty, qty)
 
     # ============================== BOT: сигнал ==============================
 
@@ -860,15 +859,11 @@ class ActivityScanner:
             qtr = len(state.quote_ts) / trades60 if trades60 else 0.0
             cluster_cutoff = now - self.cfg.bot_cluster_window_sec
             recent_qty = [
-                round(qty, 8)
-                for ts, qty in state.trades
-                if ts >= cluster_cutoff
+                round(qty, 8) for ts, qty in state.trades if ts >= cluster_cutoff
             ]
             clusters = max(Counter(recent_qty).values(), default=0)
             churn_events = len(state.churn_ts)
-            trades_in_churn = sum(
-                1 for ts, _ in state.trades if ts >= churn_cutoff
-            )
+            trades_in_churn = sum(1 for ts, _ in state.trades if ts >= churn_cutoff)
             spoof = state.last_spoof
             if spoof is not None:
                 state.last_spoof = None
@@ -878,9 +873,7 @@ class ActivityScanner:
             qtr >= self.cfg.bot_qtr_min or clusters >= self.cfg.bot_cluster_size
         )
         clusters_signal = clusters >= self.cfg.bot_cluster_size
-        churn_signal = (
-            churn_events >= self.cfg.bot_churn_min and trades_in_churn == 0
-        )
+        churn_signal = churn_events >= self.cfg.bot_churn_min and trades_in_churn == 0
         triggered = via_tape or clusters_signal or spoofing or churn_signal
         if not triggered:
             self._filter_skip(
@@ -913,9 +906,7 @@ class ActivityScanner:
             identical_clusters=clusters,
             spoofing_detected=spoofing,
             spoofing_side=spoof["side"] if spoofing and spoof else None,
-            spoofing_price=(
-                float(spoof["price"]) if spoofing and spoof else None
-            ),
+            spoofing_price=(float(spoof["price"]) if spoofing and spoof else None),
             churn_events=churn_events,
             confidence=confidence,
         )

@@ -26,6 +26,7 @@ def _write_log(path: Path, rows: list[dict[str, Any]]) -> None:
         ("sentiment", "SENTIMENT_SIGNAL", "divergence", "bearish"),
         ("orderbook", "SPOOFING_DETECTED", "action", "bullish_spoofing"),
         ("news", "NEWS_SIGNAL", "signal", "bullish"),
+        ("algobigg", "WHALE_SIGNAL", "direction_hint", "long"),
     ],
 )
 def test_payload_filters_signals_from_scanner_log(
@@ -88,6 +89,63 @@ def test_unknown_scanner_raises_key_error() -> None:
         alt_scanners.dashboard_payload("unknown")
 
 
+def test_algobigg_signal_payload_splits_whale_and_bot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``/api/signals/whale|bot`` отдают сигналы только своего типа."""
+    log = tmp_path / "logs" / "algobigg.jsonl"
+    _write_log(
+        log,
+        [
+            {
+                "ts": "2026-12-18T10:00:00Z",
+                "event": "WHALE_SIGNAL",
+                "type": "WHALE_ACTIVITY",
+                "symbol": "SOLUSDT",
+            },
+            {
+                "ts": "2026-12-18T10:01:00Z",
+                "event": "BOT_SIGNAL",
+                "type": "BOT_ACTIVITY",
+                "symbol": "AVAXUSDT",
+            },
+            {
+                "ts": "2026-12-18T10:02:00Z",
+                "event": "BASIS_DIVERGENCE",
+                "type": "BASIS_DIVERGENCE",
+                "symbol": "SOLUSDT",
+            },
+            {
+                "ts": "2026-12-18T10:03:00Z",
+                "event": "FILTER_SKIP",
+                "symbol": "SOLUSDT",
+            },
+        ],
+    )
+    scanner_dir = tmp_path / "scanner_algobigg"
+    scanner_dir.mkdir()
+    (scanner_dir / ".env").write_text(f"LOG_FILE={log.as_posix()}\n", encoding="utf-8")
+    monkeypatch.setattr(alt_scanners, "PROJECT_ROOT", tmp_path)
+
+    whale = alt_scanners.signal_payload("whale")
+    bot = alt_scanners.signal_payload("bot")
+
+    assert whale["ok"] is True
+    assert whale["signal_type"] == "whale"
+    assert whale["count"] == 2
+    assert [item["event"] for item in whale["items"]] == [
+        "BASIS_DIVERGENCE",
+        "WHALE_SIGNAL",
+    ]
+    assert bot["ok"] is True
+    assert bot["signal_type"] == "bot"
+    assert bot["count"] == 1
+    assert [item["symbol"] for item in bot["items"]] == ["AVAXUSDT"]
+    assert alt_scanners.SCANNERS["algobigg"]["quote"] == "pair"
+    with pytest.raises(KeyError):
+        alt_scanners.signal_payload("unknown")
+
+
 @pytest.mark.parametrize(
     ("name", "folder", "fraction_key", "pct_input", "expected"),
     [
@@ -96,6 +154,7 @@ def test_unknown_scanner_raises_key_error() -> None:
         ("orderbook", "scanner_orderbook", "LARGE_ORDER_PCT", "7.5", "0.075"),
         ("news", "scanner_news", None, None, None),
         ("tape", "robot_tape", "STOP_PCT", "0.5", "0.005"),
+        ("algobigg", "scanner_algobigg", "WHALE_OI_CHANGE_PCT", "0.5", "0.005"),
     ],
 )
 def test_new_scanner_settings_write_env(

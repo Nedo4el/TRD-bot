@@ -828,7 +828,9 @@ SCREENER_FIELDS["algobigg"] = (
     ),
     # --- WHALE_ACTIVITY ---
     EnvField("WHALE_ENABLED", "WHALE_ACTIVITY включён", "bool", "true"),
-    EnvField("WHALE_VOLUME_MULT", "Всплеск объёма (× SMA20)", "number", "3.0", 0.1, 1000),
+    EnvField(
+        "WHALE_VOLUME_MULT", "Всплеск объёма (× SMA20)", "number", "3.0", 0.1, 1000
+    ),
     _pct(
         "WHALE_OI_CHANGE_PCT",
         "Мин. |ΔOI| за 3 свечи (%)",
@@ -836,7 +838,9 @@ SCREENER_FIELDS["algobigg"] = (
         0.001,
         100,
     ),
-    EnvField("WHALE_SPOT_VOLUME_MULT", "Спот-объём (× SMA20)", "number", "1.5", 0, 1000),
+    EnvField(
+        "WHALE_SPOT_VOLUME_MULT", "Спот-объём (× SMA20)", "number", "1.5", 0, 1000
+    ),
     _pct(
         "WHALE_WICK_RATIO",
         "Поглощение: тень от диапазона (%)",
@@ -860,9 +864,13 @@ SCREENER_FIELDS["algobigg"] = (
     ),
     # --- BOT_ACTIVITY ---
     EnvField("BOT_ENABLED", "BOT_ACTIVITY включён", "bool", "true"),
-    EnvField("BOT_TAPE_SPEED", "Скорость ленты (сделок/сек)", "number", "500", 0.1, 1e7),
+    EnvField(
+        "BOT_TAPE_SPEED", "Скорость ленты (сделок/сек)", "number", "500", 0.1, 1e7
+    ),
     EnvField("BOT_QTR_MIN", "QTR (котировок/сделок за 60с)", "number", "10", 0, 1e6),
-    EnvField("BOT_CLUSTER_SIZE", "Кластер одинаковых сделок (шт)", "int", "5", 1, 100000),
+    EnvField(
+        "BOT_CLUSTER_SIZE", "Кластер одинаковых сделок (шт)", "int", "5", 1, 100000
+    ),
     EnvField(
         "BOT_CLUSTER_WINDOW_SEC",
         "Окно кластеров (сек)",
@@ -872,13 +880,17 @@ SCREENER_FIELDS["algobigg"] = (
         3600,
     ),
     _pct("BOT_LARGE_ORDER_PCT", "Крупный ордер (% стакана)", "5", 0.01, 100),
-    EnvField("BOT_CANCEL_WINDOW_SEC", "Окно отмены спуфа (сек)", "number", "2", 0.1, 600),
+    EnvField(
+        "BOT_CANCEL_WINDOW_SEC", "Окно отмены спуфа (сек)", "number", "2", 0.1, 600
+    ),
     _pct("BOT_PROXIMITY_PCT", "Близость ордера к цене (%)", "0.2", 0.001, 50),
     EnvField("BOT_CHURN_MIN", "Churn: обновлений стакана", "int", "50", 1, 1000000),
     EnvField("BOT_CHURN_WINDOW_SEC", "Окно churn (сек)", "number", "10", 0.1, 3600),
     # --- Общие ---
     _pct("BASIS_THRESHOLD", "Порог basis perp/spot (%)", "0.1", 0.0001, 50),
-    EnvField("UPDATE_INTERVAL_SEC", "Интервал проверки (сек)", "number", "5", 0.1, 86400),
+    EnvField(
+        "UPDATE_INTERVAL_SEC", "Интервал проверки (сек)", "number", "5", 0.1, 86400
+    ),
     EnvField(
         "DRY_RUN",
         "DRY_RUN (только журнал, без отправки)",

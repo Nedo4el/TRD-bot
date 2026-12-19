@@ -337,3 +337,20 @@ uv run pytest
 - Все кнопки остаются внутри `#mainTabs`: JS (`switchTab`, подсветка)
   ищет их там — не выносить во второй контейнер.
 
+
+## scanner_algobigg (AlgoBigg) — киты и роботы (запомнить, с 2026-12-19)
+
+| Что | Как |
+|-----|-----|
+| Папка/вкладка | `scanner_algobigg`, вкладка **AlgoBigg** (верхний ряд вкладок) |
+| WHALE_ACTIVITY | 1m-свечи + OI за 3 свечи + спот-объём; volume/SMA20 >= `WHALE_VOLUME_MULT`, \|ΔOI\| >= `WHALE_OI_CHANGE_PCT` + знак цены, спот >= `WHALE_SPOT_VOLUME_MULT`; поглощение — тень от тела >= `WHALE_WICK_RATIO` |
+| BASIS_DIVERGENCE | \|perp−spot\|/spot >= `BASIS_THRESHOLD`, только при наличии спота |
+| BOT_ACTIVITY | WS сделки+стакан: лента/с, QTR, кластеры, спуфинг, churn; `direction_hint` всегда null |
+| События JSONL | `WHALE_SIGNAL`, `BOT_SIGNAL`, `BASIS_DIVERGENCE`, `SPOT_CHECK`, `FILTER_SKIP`, `ERROR` |
+| API | `GET /api/scanners/algobigg`; `GET /api/signals/whale`, `GET /api/signals/bot` (`dashboard/alt_scanners.py:signal_payload`) |
+| Настройки | `SCREENER_FIELDS["algobigg"]`, `EXTRA_ENV_DIRS["algobigg"]="scanner_algobigg"`, `.env`; `pct`-поля в долях (0.005 = 0.5%) |
+| Символы | формат пар (`SOLUSDT`); `SYMBOL_LIST` пуст по умолчанию, добавляются кнопкой «＋ Монеты»; после правок — перезапуск |
+| Тесты | `tests/test_scanner_algobigg.py` (10 тестов), `tests/test_dashboard_alt_scanners.py` |
+
+- `DRY_RUN=true` — сигналы только в `logs/activity_scanner.jsonl`, `sender` не вызывается.
+- Проверки на момент записи: `pytest` 843 passed, ruff/mypy чисто.
