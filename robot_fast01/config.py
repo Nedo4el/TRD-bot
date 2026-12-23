@@ -108,6 +108,9 @@ class Fast01Config(BaseModel):
     min_24h_volume_usd: float = Field(
         default_factory=lambda: _env_float("MIN_24H_VOLUME_USD", 5_000_000.0)
     )
+    max_24h_volume_usd: float = Field(
+        default_factory=lambda: _env_float("MAX_24H_VOLUME_USD", 0.0)
+    )
     # Per-symbol override: на неликвидах 1m-оборот можно поднять
     min_volume_overrides: dict[str, float] = Field(
         default_factory=lambda: _env_overrides("SYMBOL_MIN_VOLUME_USD"),

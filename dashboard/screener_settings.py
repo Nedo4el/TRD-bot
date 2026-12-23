@@ -48,6 +48,15 @@ class EnvField:
                 shown = f"{float(value) * 100:g}"
             except (TypeError, ValueError):
                 shown = value
+        elif self.kind in ("int", "number"):
+            # крупные суммы показываем с разделителями тысяч: 50,000,000
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                pass
+            else:
+                if abs(number) >= 1000:
+                    shown = f"{int(number):,}" if number.is_integer() else f"{number:,}"
         return {
             "key": self.key,
             "label": self.label,
@@ -67,6 +76,14 @@ _COMMON_COINS = (
         "Мин. оборот 24ч ($)",
         "number",
         "10000000",
+        0,
+        10_000_000_000,
+    ),
+    EnvField(
+        "MAX_TURNOVER_24H",
+        "Макс. оборот 24ч ($, 0 = без лимита)",
+        "number",
+        "0",
         0,
         10_000_000_000,
     ),
@@ -93,9 +110,10 @@ def _coins(
     turnover: str,
     max_price: str,
     exclude: str,
+    max_turnover: str = "0",
 ) -> tuple[EnvField, ...]:
     """Общие фильтры монет с нужными значениями по умолчанию."""
-    common, price, names = _COMMON_COINS
+    common, max_common, price, names = _COMMON_COINS
     return (
         EnvField(
             common.key,
@@ -104,6 +122,14 @@ def _coins(
             turnover,
             common.minimum,
             common.maximum,
+        ),
+        EnvField(
+            max_common.key,
+            max_common.label,
+            max_common.kind,
+            max_turnover,
+            max_common.minimum,
+            max_common.maximum,
         ),
         EnvField(
             price.key,
@@ -377,6 +403,14 @@ SCREENER_FIELDS["fast01"] = (
         1e10,
     ),
     EnvField(
+        "MAX_24H_VOLUME_USD",
+        "Макс. оборот 24ч ($, 0 = без лимита)",
+        "number",
+        "0",
+        0,
+        1e10,
+    ),
+    EnvField(
         "SYMBOL_MIN_VOLUME_USD",
         "Свой порог объёма 1m: SYMBOL:USD (через запятую)",
         "text",
@@ -482,6 +516,14 @@ SCREENER_FIELDS["grid1"] = (
     _pct("MIN_ATR_PCT", "Мин. размах 1m свечи (%)", "0.3", 0, 10),
     _pct("MAX_ATR_PCT", "Макс. размах 1m свечи (%)", "3", 0, 20),
     EnvField("MIN_24H_VOLUME_USD", "Мин. оборот 24ч ($)", "number", "5000000", 0, 1e10),
+    EnvField(
+        "MAX_24H_VOLUME_USD",
+        "Макс. оборот 24ч ($, 0 = без лимита)",
+        "number",
+        "0",
+        0,
+        1e10,
+    ),
     _pct("MAX_SPREAD_PCT", "Макс. спред (%)", "0.1", 0, 5),
     EnvField("SCAN_TOP", "Проверять топ монет по обороту", "int", "30", 1, 200),
     EnvField("SCAN_RANGE_CANDLES", "Свечей в расчёте размаха", "int", "10", 3, 100),
@@ -498,6 +540,14 @@ SCREENER_FIELDS["volatility"] = (
         "Мин. оборот 24ч ($)",
         "number",
         "5000000",
+        0,
+        1e10,
+    ),
+    EnvField(
+        "MAX_24H_VOLUME_USD",
+        "Макс. оборот 24ч ($, 0 = без лимита)",
+        "number",
+        "0",
         0,
         1e10,
     ),
@@ -740,6 +790,14 @@ SCREENER_FIELDS["tape"] = (
         0,
         1e10,
     ),
+    EnvField(
+        "MAX_24H_VOLUME_USD",
+        "Макс. оборот 24ч ($, 0 = без лимита)",
+        "number",
+        "0",
+        0,
+        1e10,
+    ),
     # --- Зоны ускорения ленты ---
     EnvField(
         "POC_ZONE_ENABLED",
@@ -935,7 +993,12 @@ def _clamp(value: float, field: EnvField) -> float:
 
 
 def _format_number(value: float, integer: bool) -> str:
-    return str(round(value)) if integer else f"{value:g}"
+    value = float(value)
+    if integer:
+        return str(round(value))
+    if value.is_integer():
+        return str(int(value))
+    return f"{value:.10f}".rstrip("0").rstrip(".")
 
 
 def normalize(field: EnvField, raw: Any) -> str:
@@ -951,8 +1014,14 @@ def normalize(field: EnvField, raw: Any) -> str:
         raise ValueError(f"{field.label}: слишком длинное значение")
 
     if field.kind in ("int", "number", "pct"):
+        clean = text.replace("\u00a0", "").replace(" ", "")
+        # 50,000,000 — разделители тысяч; 0,5 — десятичная запятая
+        if re.fullmatch(r"-?\d{1,3}(,\d{3})+(\.\d+)?", clean):
+            clean = clean.replace(",", "")
+        else:
+            clean = clean.replace(",", ".")
         try:
-            number = float(text.replace(",", "."))
+            number = float(clean)
         except ValueError as exc:
             raise ValueError(f"{field.label}: нужно число") from exc
         number = _clamp(number, field)

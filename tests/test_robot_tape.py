@@ -335,6 +335,31 @@ def test_wide_spread_logs_filter_skip(tmp_path: Path) -> None:
     assert skipped[-1]["reason"] == "spread"
 
 
+def test_max_turnover_blocks_high_volume(tmp_path: Path) -> None:
+    clock = _Clock()
+    bot = _bot(tmp_path, clock, max_24h_volume_usd=20_000_000.0)
+    bot.set_metrics(
+        "SOLUSDT",
+        atr_pct=0.005,
+        spread_pct=0.0005,
+        volume_24h=50_000_000.0,
+    )
+    assert bot.check_filters("SOLUSDT") is False
+
+    decision = st.evaluate_entry(
+        bot.cfg,
+        trades_per_sec=600.0,
+        avg_speed=150.0,
+        price_move=0.002,
+        delta=50.0,
+        atr_pct=0.005,
+        spread_pct=0.0005,
+        volume_24h=50_000_000.0,
+    )
+    assert decision.side is None
+    assert decision.reason == st.VOLUME
+
+
 def test_position_open_ignores_new_signal(tmp_path: Path) -> None:
     clock = _Clock()
     bot = _bot(tmp_path, clock)

@@ -116,6 +116,9 @@ class GridConfig(BaseModel):
     min_24h_volume_usd: float = Field(
         default_factory=lambda: _env_float("MIN_24H_VOLUME_USD", 5_000_000.0),
     )
+    max_24h_volume_usd: float = Field(
+        default_factory=lambda: _env_float("MAX_24H_VOLUME_USD", 0.0),
+    )
     max_spread_pct: float = Field(
         default_factory=lambda: _env_float("MAX_SPREAD_PCT", 0.001),
     )
@@ -179,6 +182,7 @@ class GridConfig(BaseModel):
         "min_atr_pct",
         "max_atr_pct",
         "min_24h_volume_usd",
+        "max_24h_volume_usd",
         "max_spread_pct",
     )
     @classmethod

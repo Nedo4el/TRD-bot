@@ -256,11 +256,13 @@ class Fetcher:
     async def get_filtered_symbols(
         self,
         min_turnover_24h: float = 5_000_000,
+        max_turnover_24h: float = 0,
     ) -> list[tuple[str, float]]:
         """Отфильтровать символы по обороту за 24ч.
 
         Args:
             min_turnover_24h: минимальный оборот в USD.
+            max_turnover_24h: максимальный оборот в USD (0 — без лимита).
 
         Returns:
             Список (symbol, turnover_24h) отсортированный по обороту.
@@ -280,8 +282,11 @@ class Fetcher:
             except (ValueError, TypeError):
                 continue
 
-            if turnover >= min_turnover_24h:
-                filtered.append((symbol, turnover))
+            if turnover < min_turnover_24h:
+                continue
+            if max_turnover_24h > 0 and turnover > max_turnover_24h:
+                continue
+            filtered.append((symbol, turnover))
 
         # Сортировка по обороту (убывание)
         filtered.sort(key=lambda x: x[1], reverse=True)

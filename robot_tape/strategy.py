@@ -236,6 +236,8 @@ def evaluate_entry(
         return decision(None, SPREAD, spike=True)
     if volume_24h < cfg.min_24h_volume_usd:
         return decision(None, VOLUME, spike=True)
+    if cfg.max_24h_volume_usd > 0 and volume_24h > cfg.max_24h_volume_usd:
+        return decision(None, VOLUME, spike=True)
     return decision(side, None, spike=True)
 
 

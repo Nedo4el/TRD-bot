@@ -450,8 +450,10 @@ def test_settings_defaults_and_roundtrip(
     assert s.interval_sec == 60
     assert s.atr_period == 14
     assert s.sort_mode == "atr_desc"
+    assert s.max_turnover_24h == 0.0
 
     s.min_turnover_24h = 5_000_000
+    s.max_turnover_24h = 50_000_000
     s.max_symbols = 50
     s.sort_mode = "turnover_desc"
     s.volume_trend = "up"
@@ -462,6 +464,7 @@ def test_settings_defaults_and_roundtrip(
 
     loaded = AllCoinsSettings.load()
     assert loaded.min_turnover_24h == 5_000_000
+    assert loaded.max_turnover_24h == 50_000_000
     assert loaded.max_symbols == 50
     assert loaded.sort_mode == "turnover_desc"
     assert loaded.volume_trend == "up"
@@ -654,6 +657,55 @@ def test_scan_all_coins_skips_expensive_coins(
     assert symbols == ["CHEAPUSDT"]
 
 
+def test_scan_all_coins_filters_max_turnover(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """«Все монеты»: монеты с оборотом выше max_turnover_24h отсекаются."""
+    import dashboard.adapters as adapters_module
+    import dashboard.settings as settings_module
+    from dashboard.adapters import scan_all_coins
+
+    monkeypatch.setattr(settings_module, "SETTINGS_FILE", tmp_path / "settings.json")
+    s = AllCoinsSettings(
+        enabled=True,
+        min_turnover_24h=1_000_000,
+        max_turnover_24h=10_000_000,
+        max_symbols=10,
+        price_filter_enabled=False,
+    )
+    s.save()
+
+    class FakeFetcher:
+        async def get_tickers(self) -> list[dict]:
+            def ticker(symbol: str, turnover: float) -> dict:
+                return {
+                    "symbol": symbol,
+                    "turnover24h": str(turnover),
+                    "priceChangePercent": "5.2",
+                    "lastPrice": "1.5",
+                }
+
+            return [
+                ticker("OKUSDT", 5_000_000),
+                ticker("BIGUSDT", 50_000_000),
+            ]
+
+        async def get_klines(
+            self, symbol: str, interval: str, limit: int = 100
+        ) -> list[dict]:
+            return []
+
+    monkeypatch.setattr(
+        adapters_module, "DashboardFetcher", lambda *a, **kw: FakeFetcher()
+    )
+    spec = ScreenerSpec(
+        name="all", title="Все монеты", dir_name="all", interval_sec=60, max_symbols=10
+    )
+
+    signals = asyncio.run(scan_all_coins(spec))
+    assert [x.symbol for x in signals] == ["OKUSDT"]
+
+
 def test_scan_trend_uses_htf_only(monkeypatch: pytest.MonkeyPatch) -> None:
     """Вкладка «Тренд» считает по HTF (1h); без HTF сигнала нет."""
     import dashboard.adapters as adapters_module
@@ -690,7 +742,7 @@ def test_scan_trend_uses_htf_only(monkeypatch: pytest.MonkeyPatch) -> None:
 
     class FakeFetcher:
         async def get_filtered_symbols(
-            self, min_turnover: float
+            self, min_turnover: float, max_turnover: float = 0
         ) -> list[tuple[str, float]]:
             return [("AAAUSDT", 50_000_000.0), ("BBBUSDT", 60_000_000.0)]
 

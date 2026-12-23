@@ -117,6 +117,28 @@ def test_scan_filters_turnover_and_spread() -> None:
     assert [item["symbol"] for item in result["items"]] == ["OKUSDT"]
 
 
+def test_scan_filters_max_turnover() -> None:
+    fetcher = FakeFetcher(
+        [
+            _ticker("MINUSDT", 5_000_000),
+            _ticker("BIGUSDT", 50_000_000),
+        ],
+        {
+            "MINUSDT": _candles(99.0, 101.0),
+            "BIGUSDT": _candles(99.0, 101.0),
+        },
+    )
+
+    result = __import__("asyncio").run(
+        volatility.scan(
+            fetcher,  # type: ignore[arg-type]
+            _settings(max_24h_volume_usd=10_000_000.0),
+        )
+    )
+
+    assert [item["symbol"] for item in result["items"]] == ["MINUSDT"]
+
+
 def test_scan_sorts_by_range_desc() -> None:
     fetcher = FakeFetcher(
         [_ticker("AAAUSDT", 10_000_000), _ticker("BBBUSDT", 9_000_000)],

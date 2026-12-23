@@ -177,6 +177,34 @@ def test_filter_toggles_disable_checks() -> None:
     assert reason is None
 
 
+def test_volume_24h_max_filter() -> None:
+    df = _indicators([100.0] * 40, high_pad=0.00001, low_pad=0.00001)
+    cfg = _cfg(
+        max_24h_volume_usd=20_000_000.0,
+        atr_filter=False,
+        spread_filter=False,
+        volume_filter=False,
+    )
+    reason = filter_reason(
+        cfg,
+        df,
+        spread_pct=0.0,
+        volume_usd=50_000.0,
+        turnover_24h=50_000_000.0,
+    )
+    assert reason == "volume_24h"
+    assert (
+        filter_reason(
+            cfg,
+            df,
+            spread_pct=0.0,
+            volume_usd=50_000.0,
+            turnover_24h=10_000_000.0,
+        )
+        is None
+    )
+
+
 def test_rsi_filter_toggle() -> None:
     closes = [100 + i * 0.1 for i in range(40)]
     df = calc_indicators(_df(closes), _cfg())

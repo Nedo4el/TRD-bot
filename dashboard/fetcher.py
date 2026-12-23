@@ -187,8 +187,9 @@ class DashboardFetcher:
     async def get_filtered_symbols(
         self,
         min_turnover_24h: float,
+        max_turnover_24h: float = 0,
     ) -> list[tuple[str, float]]:
-        """Символы с оборотом >= min_turnover_24h, отсортированы по обороту."""
+        """Символы с оборотом от min до max (0 — без верхнего лимита)."""
         tickers = await self.get_tickers()
         filtered: list[tuple[str, float]] = []
         for ticker in tickers:
@@ -199,8 +200,11 @@ class DashboardFetcher:
                 turnover = float(ticker.get("turnover24h", "0"))
             except (ValueError, TypeError):
                 continue
-            if turnover >= min_turnover_24h:
-                filtered.append((symbol, turnover))
+            if turnover < min_turnover_24h:
+                continue
+            if max_turnover_24h > 0 and turnover > max_turnover_24h:
+                continue
+            filtered.append((symbol, turnover))
         filtered.sort(key=lambda item: item[1], reverse=True)
         return filtered
 

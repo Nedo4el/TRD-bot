@@ -124,7 +124,10 @@ def filter_reason(
         return SPREAD
     if cfg.volume_filter and volume_usd < cfg.min_volume_usd_for(symbol):
         return VOLUME
-    if cfg.volume_24h_filter and turnover_24h < cfg.min_24h_volume_usd:
+    if cfg.volume_24h_filter and (
+        turnover_24h < cfg.min_24h_volume_usd
+        or (cfg.max_24h_volume_usd > 0 and turnover_24h > cfg.max_24h_volume_usd)
+    ):
         return VOLUME_24H
     return None
 

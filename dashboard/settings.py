@@ -33,6 +33,7 @@ class AllCoinsSettings:
     timeframe: str = "5"
     atr_period: int = 14
     min_turnover_24h: float = 10_000_000
+    max_turnover_24h: float = 0.0
     max_symbols: int = 100
     price_filter_enabled: bool = True
     max_price_usd: float = 10_000.0
@@ -69,6 +70,9 @@ class AllCoinsSettings:
         timeframe = str(raw.get("timeframe", defaults.timeframe))
         atr_period = int(raw.get("atr_period", defaults.atr_period))
         min_turnover = float(raw.get("min_turnover_24h", defaults.min_turnover_24h))
+        max_turnover = max(
+            0.0, float(raw.get("max_turnover_24h", defaults.max_turnover_24h))
+        )
         max_symbols = int(raw.get("max_symbols", defaults.max_symbols))
         price_filter_enabled = bool(
             raw.get("price_filter_enabled", defaults.price_filter_enabled)
@@ -93,6 +97,7 @@ class AllCoinsSettings:
             timeframe=timeframe,
             atr_period=atr_period,
             min_turnover_24h=min_turnover,
+            max_turnover_24h=max_turnover,
             max_symbols=max(1, min(500, max_symbols)),
             price_filter_enabled=price_filter_enabled,
             max_price_usd=max_price,

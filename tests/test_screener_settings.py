@@ -110,3 +110,43 @@ def test_screener_settings_api_round_trip(
     assert posted["ok"] is True
     assert posted["saved"] == {"TIMEFRAME": "30", "EMA_SLOW": "60"}
     assert module.read_settings("trend")["TIMEFRAME"] == "30"
+
+
+def test_max_turnover_field_defaults_and_thousands_separators(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Макс. оборот есть в .env и принимает суммы с разделителями тысяч."""
+    _env_dir(tmp_path, monkeypatch)
+
+    values = module.read_settings("trend")
+    assert values["MIN_TURNOVER_24H"] == "30000000"
+    assert values["MAX_TURNOVER_24H"] == "0"
+
+    saved = module.write_settings(
+        "trend",
+        {
+            "MIN_TURNOVER_24H": "10,500,000",
+            "MAX_TURNOVER_24H": "50,000,000",
+        },
+    )
+    assert saved["MIN_TURNOVER_24H"] == "10500000"
+    assert saved["MAX_TURNOVER_24H"] == "50000000"
+    assert "MAX_TURNOVER_24H=50000000" in (
+        tmp_path / "bot_screener_trend" / ".env"
+    ).read_text(encoding="utf-8")
+
+    fields = module.fields_for("trend")
+    assert fields is not None
+    field = next(item for item in fields if item.key == "MAX_TURNOVER_24H")
+    assert field.to_dict("50000000")["value"] == "50,000,000"
+
+
+def test_robots_have_max_turnover_field() -> None:
+    """У роботов рядом с мин. оборотом есть поле макс. оборота."""
+    for name in ("fast01", "grid1", "volatility", "tape"):
+        fields = module.fields_for(name)
+        assert fields is not None
+        keys = {field.key for field in fields}
+        assert "MAX_24H_VOLUME_USD" in keys
+        max_field = next(f for f in fields if f.key == "MAX_24H_VOLUME_USD")
+        assert max_field.default == "0"

@@ -54,6 +54,7 @@ def _load_config() -> tuple[dict, AccumulationConfig]:
         "timeframe": os.getenv("TIMEFRAME", "1D"),
         "scan_interval": get_env_int("SCAN_INTERVAL", 3600),
         "min_turnover_24h": get_env_float("MIN_TURNOVER_24H", 1_000_000),
+        "max_turnover_24h": get_env_float("MAX_TURNOVER_24H", 0.0),
         "lookback_bars": get_env_int("LOOKBACK_BARS", 100),
         "min_probability": get_env_float("MIN_PROBABILITY", 0.0),
         "exclude_symbols": exclude,
@@ -104,8 +105,8 @@ async def _scan_one(
     trades_24h: int = 0,
 ) -> AccumulationSignal | None:
     """Просканировать один символ."""
-    from core.screener_fetcher import Fetcher
     from bot_screener_pump.scanner import passes_basic_filters
+    from core.screener_fetcher import Fetcher
 
     assert isinstance(fetcher, Fetcher)
 
@@ -171,7 +172,10 @@ async def scan_once(
     start = time.monotonic()
 
     logger.info("Получаю список символов...")
-    filtered = await fetcher.get_filtered_symbols(env_cfg["min_turnover_24h"])
+    filtered = await fetcher.get_filtered_symbols(
+        env_cfg["min_turnover_24h"],
+        env_cfg.get("max_turnover_24h", 0.0),
+    )
     total_symbols = len(await fetcher.get_all_linear_symbols())
 
     exclude = set(env_cfg["exclude_symbols"])

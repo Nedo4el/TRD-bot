@@ -51,6 +51,7 @@ def _load_config() -> tuple[dict, ScanConfig, AutoStartConfig]:
         "htf_timeframe": os.getenv("HTF_TIMEFRAME", "60"),
         "scan_interval": get_env_int("SCAN_INTERVAL", 300),
         "min_turnover_24h": get_env_float("MIN_TURNOVER_24H", 10_000_000),
+        "max_turnover_24h": get_env_float("MAX_TURNOVER_24H", 0.0),
         "max_price": get_env_float("MAX_PRICE", 0.0),
         "lookback_bars": get_env_int("LOOKBACK_BARS", 300),
         "htf_lookback_bars": get_env_int("HTF_LOOKBACK_BARS", 300),
@@ -124,7 +125,10 @@ async def scan_once(
     start = time.monotonic()
 
     logger.info("Получаю список символов...")
-    filtered = await fetcher.get_filtered_symbols(env_cfg["min_turnover_24h"])
+    filtered = await fetcher.get_filtered_symbols(
+        env_cfg["min_turnover_24h"],
+        env_cfg.get("max_turnover_24h", 0.0),
+    )
     total_symbols = len(await fetcher.get_all_linear_symbols())
 
     exclude = set(env_cfg["exclude_symbols"])

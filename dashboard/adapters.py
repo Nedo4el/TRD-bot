@@ -84,8 +84,9 @@ async def _universe(
 ) -> list[tuple[str, float]]:
     """Отфильтровать пары по обороту и обрезать до лимита."""
     min_turnover = env.number("MIN_TURNOVER_24H", default_turnover)
+    max_turnover = env.number("MAX_TURNOVER_24H", 0.0)
     exclude = set(env.names("EXCLUDE_SYMBOLS", ("BTCUSDT", "ETHUSDT")))
-    filtered = await fetcher.get_filtered_symbols(min_turnover)
+    filtered = await fetcher.get_filtered_symbols(min_turnover, max_turnover)
     return [(sym, tv) for sym, tv in filtered if sym not in exclude][: spec.max_symbols]
 
 
@@ -647,6 +648,8 @@ async def scan_all_coins(spec: ScreenerSpec) -> list[Signal]:
             continue
         if turnover < settings.min_turnover_24h:
             continue
+        if settings.max_turnover_24h > 0 and turnover > settings.max_turnover_24h:
+            continue
         try:
             change_pct = float(t.get("priceChangePercent", "0"))
         except (ValueError, TypeError):
@@ -806,6 +809,8 @@ async def _poc_universe(
         except (TypeError, ValueError):
             continue
         if turnover < settings.min_turnover_24h or price <= 0:
+            continue
+        if settings.max_turnover_24h > 0 and turnover > settings.max_turnover_24h:
             continue
         if settings.price_filter_enabled and price > settings.max_price_usd:
             continue

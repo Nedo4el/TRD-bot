@@ -41,6 +41,7 @@ class VolatilitySettings:
     """Пороги скана (доли, не проценты)."""
 
     min_24h_volume_usd: float = 5_000_000.0
+    max_24h_volume_usd: float = 0.0
     max_spread_pct: float = 0.0015
     min_range_pct: float = 0.0015
     max_range_pct: float = 0.05
@@ -70,6 +71,7 @@ def load_settings() -> VolatilitySettings:
         raw = {}
     return VolatilitySettings(
         min_24h_volume_usd=_float(raw, "MIN_24H_VOLUME_USD", 5_000_000.0),
+        max_24h_volume_usd=_float(raw, "MAX_24H_VOLUME_USD", 0.0),
         max_spread_pct=_float(raw, "MAX_SPREAD_PCT", 0.0015),
         min_range_pct=_float(raw, "MIN_RANGE_PCT", 0.0015),
         max_range_pct=_float(raw, "MAX_RANGE_PCT", 0.05),
@@ -136,6 +138,8 @@ async def scan(
         except (TypeError, ValueError):
             continue
         if turnover < cfg.min_24h_volume_usd:
+            continue
+        if cfg.max_24h_volume_usd > 0 and turnover > cfg.max_24h_volume_usd:
             continue
         if _spread_pct(row) > cfg.max_spread_pct:
             continue

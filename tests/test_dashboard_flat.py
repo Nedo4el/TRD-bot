@@ -46,7 +46,7 @@ def _fake_env() -> object:
 
 class _FakeFetcher:
     async def get_filtered_symbols(
-        self, min_turnover_24h: float
+        self, min_turnover_24h: float, max_turnover_24h: float = 0
     ) -> list[tuple[str, float]]:
         return [("AAAUSDT", 50_000_000.0)]
 

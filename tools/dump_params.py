@@ -250,6 +250,7 @@ def screener_text(
     excluded = env_cfg["exclude_symbols"]
     exclude_note = f"{len(excluded)} шт: {', '.join(excluded)}" if excluded else "нет"
     turnover = env_cfg["min_turnover_24h"]
+    max_turnover = env_cfg.get("max_turnover_24h", 0.0)
     trend_tf = env_cfg["htf_timeframe"]
     signal_tf = env_cfg["timeframe"]
     up_rule = (
@@ -272,6 +273,10 @@ def screener_text(
         row("HTF_TIMEFRAME (тренд, мин)", trend_tf),
         row("SCAN_INTERVAL (сек)", str(env_cfg["scan_interval"])),
         row("MIN_TURNOVER_24H", f"${turnover / 1_000_000:.0f}M"),
+        row(
+            "MAX_TURNOVER_24H",
+            f"${max_turnover / 1_000_000:.0f}M" if max_turnover > 0 else "без лимита",
+        ),
         row(
             "MAX_PRICE (макс. цена монеты, USD)",
             f"${num(cfg.max_price)}" if cfg.max_price > 0 else "выкл",

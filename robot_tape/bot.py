@@ -317,7 +317,12 @@ class TapeScalper:
             return False
         if metrics.spread_pct > self.cfg.max_spread_pct:
             return False
-        return metrics.volume_24h >= self.cfg.min_24h_volume_usd
+        if metrics.volume_24h < self.cfg.min_24h_volume_usd:
+            return False
+        return not (
+            self.cfg.max_24h_volume_usd > 0
+            and metrics.volume_24h > self.cfg.max_24h_volume_usd
+        )
 
     def _cooldown_left(self, symbol: str, now: float) -> float:
         """Сколько секунд ещё нельзя входить по символу."""

@@ -100,6 +100,9 @@ class TapeConfig(BaseModel):
     min_24h_volume_usd: float = Field(
         default_factory=lambda: _env_float("MIN_24H_VOLUME_USD", 5_000_000.0),
     )
+    max_24h_volume_usd: float = Field(
+        default_factory=lambda: _env_float("MAX_24H_VOLUME_USD", 0.0),
+    )
 
     # --- Зоны вероятного ускорения ленты ---
     # POC-уровень (объёмный профиль) и круглые числа; можно включать отдельно

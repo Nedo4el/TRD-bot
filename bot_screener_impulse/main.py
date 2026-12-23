@@ -50,6 +50,7 @@ def _load_config() -> tuple[dict, ImpulseConfig]:
         "timeframe": os.getenv("TIMEFRAME", "1"),
         "scan_interval": get_env_int("SCAN_INTERVAL", 15),
         "min_turnover_24h": get_env_float("MIN_TURNOVER_24H", 30_000_000),
+        "max_turnover_24h": get_env_float("MAX_TURNOVER_24H", 0.0),
         "max_price": get_env_float("MAX_PRICE", 0.0),
         "lookback_bars": get_env_int("LOOKBACK_BARS", 100),
         "exclude_symbols": exclude,
@@ -115,7 +116,10 @@ async def scan_once(
     start = time.monotonic()
 
     logger.info("Получаю список символов...")
-    filtered = await fetcher.get_filtered_symbols(cfg["min_turnover_24h"])
+    filtered = await fetcher.get_filtered_symbols(
+        cfg["min_turnover_24h"],
+        cfg.get("max_turnover_24h", 0.0),
+    )
     total_symbols = len(await fetcher.get_all_linear_symbols())
 
     exclude = set(cfg["exclude_symbols"])
@@ -323,7 +327,10 @@ async def _fetch_universe_symbols(cfg: dict) -> list[str]:
         testnet=cfg["testnet"],
         metrics=ScreenerMetrics(),
     )
-    filtered = await fetcher.get_filtered_symbols(cfg["min_turnover_24h"])
+    filtered = await fetcher.get_filtered_symbols(
+        cfg["min_turnover_24h"],
+        cfg.get("max_turnover_24h", 0.0),
+    )
     exclude = set(cfg["exclude_symbols"])
     return [s for s, _ in filtered if s not in exclude]
 

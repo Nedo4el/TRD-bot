@@ -40,6 +40,7 @@ def _load_config() -> dict:
         "timeframe": os.getenv("TIMEFRAME", "5"),
         "scan_interval": get_env_int("SCAN_INTERVAL", 300),
         "min_turnover_24h": get_env_float("MIN_TURNOVER_24H", 10_000_000),
+        "max_turnover_24h": get_env_float("MAX_TURNOVER_24H", 0.0),
         "proximity_pct": get_env_float("PROXIMITY_PCT", 5.0),
         "max_price": get_env_float("MAX_PRICE", 0),
         "exclude_symbols": exclude,
@@ -99,7 +100,10 @@ async def scan_once(
     start = time.monotonic()
 
     logger.info("Получаю список символов...")
-    filtered = await fetcher.get_filtered_symbols(env_cfg["min_turnover_24h"])
+    filtered = await fetcher.get_filtered_symbols(
+        env_cfg["min_turnover_24h"],
+        env_cfg.get("max_turnover_24h", 0.0),
+    )
     total_symbols = len(await fetcher.get_all_linear_symbols())
 
     exclude = set(env_cfg["exclude_symbols"])

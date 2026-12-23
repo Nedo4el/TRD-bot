@@ -64,6 +64,8 @@ async def scan_symbols(
             continue
         if turnover < cfg.min_24h_volume_usd:
             continue
+        if cfg.max_24h_volume_usd > 0 and turnover > cfg.max_24h_volume_usd:
+            continue
         if _spread_pct(row) > cfg.max_spread_pct:
             continue
         rows.append(row)

@@ -129,6 +129,7 @@ class Fetcher:
     async def get_filtered_symbols(
         self,
         min_turnover_24h: float = 10_000_000,
+        max_turnover_24h: float = 0,
     ) -> list[tuple[str, float]]:
         tickers = await self.get_linear_tickers()
         filtered: list[tuple[str, float]] = []
@@ -142,8 +143,11 @@ class Fetcher:
                 turnover = float(turnover_str)
             except (ValueError, TypeError):
                 continue
-            if turnover >= min_turnover_24h:
-                filtered.append((symbol, turnover))
+            if turnover < min_turnover_24h:
+                continue
+            if max_turnover_24h > 0 and turnover > max_turnover_24h:
+                continue
+            filtered.append((symbol, turnover))
 
         filtered.sort(key=lambda x: x[1], reverse=True)
         return filtered

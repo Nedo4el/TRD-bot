@@ -250,8 +250,8 @@
     .panel-toggle.active .arrow { transform: rotate(90deg); }
     .settings-panel {
       background: var(--panel); border: 1px solid var(--border);
-      border-radius: 12px; padding: 12px 14px; margin: 12px 0;
-      display: none;
+      border-radius: 12px; padding: 10px 12px; margin: 10px 0;
+      display: none; max-height: 72vh; overflow-y: auto;
     }
     .settings-panel.show { display: block; }
     .settings-panel h3 {
@@ -262,32 +262,42 @@
     .settings-panel h3 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
     /* Все поля одной высоты: подписи прижаты к низу, инпуты выровнены. */
     .sp-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-      gap: 8px 10px; align-items: end;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 6px 8px; align-items: end;
     }
     .sp-field { display: flex; flex-direction: column; justify-content: flex-end; }
     .sp-field label {
-      display: flex; align-items: flex-end; min-height: 26px;
-      color: var(--muted); font-size: 11px; line-height: 1.2; margin-bottom: 4px;
+      display: flex; align-items: flex-end; min-height: 22px;
+      color: var(--muted); font-size: 11px; line-height: 1.15; margin-bottom: 3px;
     }
     .sp-field input, .sp-field select {
-      width: 100%; height: 30px; box-sizing: border-box;
+      width: 100%; height: 28px; box-sizing: border-box;
       background: var(--panel-2); color: var(--text);
       border: 1px solid var(--border); border-radius: 7px;
-      padding: 4px 8px; font-size: 12px; outline: none;
+      padding: 3px 7px; font-size: 12px; outline: none;
     }
     .sp-field input:focus, .sp-field select:focus { border-color: var(--accent); }
-    /* Чекбокс сбоку от подписи (не отдельной строкой снизу). */
-    .sp-field.sp-bool {
-      flex-direction: row; align-items: center; gap: 8px;
-      justify-content: flex-start; min-height: 30px;
+    /* Чекбоксы — отдельным компактным блоком, чтобы не разбегались по сетке. */
+    .sp-checks {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 5px 8px; margin-bottom: 8px;
     }
-    .sp-field.sp-bool label {
-      min-height: 0; margin: 0; color: var(--text);
-      font-size: 12px; font-weight: 600; cursor: pointer;
+    .sp-field.sp-bool {
+      flex-direction: row; align-items: center; gap: 7px;
+      justify-content: flex-start; min-height: 28px; padding: 3px 7px;
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 7px; cursor: pointer;
+    }
+    .sp-field.sp-bool span {
+      display: flex; flex-direction: column; gap: 1px;
+      color: var(--text); font-size: 11.5px; font-weight: 600;
+      line-height: 1.2; cursor: pointer;
+    }
+    .sp-field.sp-bool small {
+      color: var(--muted); font-size: 10.5px; font-weight: 400;
     }
     .sp-field.sp-bool input[type="checkbox"] {
-      width: 17px; height: 17px; flex: 0 0 auto;
+      width: 15px; height: 15px; flex: 0 0 auto;
       accent-color: var(--accent);
     }
     /* GRID1: компактные поля «лесенкой» в несколько рядов. */
@@ -583,17 +593,21 @@
           </select>
         </div>
         <div class="sp-field">
-          <label>Мин. объём 24ч ($)</label>
-          <input type="number" id="spMinTurnover" value="10000000" min="0" step="1000000" />
+          <label>Мин. оборот 24ч ($)</label>
+          <input type="text" inputmode="decimal" id="spMinTurnover" value="10,000,000" />
+        </div>
+        <div class="sp-field">
+          <label>Макс. оборот 24ч ($, 0 = без лимита)</label>
+          <input type="text" inputmode="decimal" id="spMaxTurnover" value="0" />
         </div>
         <div class="sp-field">
           <label>Макс. монет</label>
           <input type="number" id="spMaxSymbols" value="100" min="1" max="500" step="10" />
         </div>
-        <div class="sp-field">
-          <label for="spPriceFilter">Фильтр по цене монеты</label>
+        <label class="sp-field sp-bool">
           <input type="checkbox" id="spPriceFilter" checked />
-        </div>
+          <span>Фильтр по цене монеты</span>
+        </label>
         <div class="sp-field">
           <label>Макс. цена монеты ($)</label>
           <input type="number" id="spMaxPrice" value="10000" min="0" step="100" />
@@ -1355,10 +1369,10 @@
     <div class="table-wrap" style="max-height: 45vh;">
       <table>
         <thead>
-          <tr><th>Время (МСК)</th><th>Событие</th><th>Монета</th><th>Детали</th></tr>
+          <tr><th>Время (МСК)</th><th>Событие</th><th>Монета</th><th>Зона</th><th>Детали</th></tr>
         </thead>
         <tbody id="tapeEvents">
-          <tr><td colspan="4" class="empty">Событий нет</td></tr>
+          <tr><td colspan="5" class="empty">Событий нет</td></tr>
         </tbody>
       </table>
     </div>
@@ -1918,12 +1932,26 @@ function fmtVolTrend(v) {
   return `<span class="${cls}">${arrow} ${v > 0 ? "+" : ""}${v.toFixed(1)}%</span>`;
 }
 
+function fmtMoneyAmount(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return "—";
+  return "$" + Math.round(n).toLocaleString("en-US");
+}
+
+function fmtThousands(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return v === null || v === undefined ? "" : String(v);
+  return n.toLocaleString("en-US", { maximumFractionDigits: 6 });
+}
+
+function parseNumText(v) {
+  const n = parseFloat(String(v ?? "").replace(/[,\s]/g, ""));
+  return Number.isFinite(n) ? n : 0;
+}
+
 function fmtTurnover(v) {
   if (!v) return "—";
-  if (v >= 1e9) return "$" + (v / 1e9).toFixed(2) + "B";
-  if (v >= 1e6) return "$" + (v / 1e6).toFixed(1) + "M";
-  if (v >= 1e3) return "$" + (v / 1e3).toFixed(0) + "K";
-  return "$" + v.toFixed(0);
+  return fmtMoneyAmount(v);
 }
 
 function fmtTime(iso) {
@@ -2247,7 +2275,8 @@ async function loadSettings() {
     const s = await res.json();
     $("spEnabled").checked = s.enabled !== false;
     $("spTimeframe").value = s.timeframe || "5";
-    $("spMinTurnover").value = s.min_turnover_24h ?? 10000000;
+    $("spMinTurnover").value = fmtThousands(s.min_turnover_24h ?? 10000000);
+    $("spMaxTurnover").value = fmtThousands(s.max_turnover_24h ?? 0);
     $("spMaxSymbols").value = s.max_symbols ?? 100;
     $("spPriceFilter").checked = s.price_filter_enabled !== false;
     $("spMaxPrice").value = s.max_price_usd ?? 10000;
@@ -2263,7 +2292,8 @@ function collectSettings() {
   return {
     enabled: $("spEnabled").checked,
     timeframe: $("spTimeframe").value,
-    min_turnover_24h: parseFloat($("spMinTurnover").value || "0"),
+    min_turnover_24h: parseNumText($("spMinTurnover").value),
+    max_turnover_24h: parseNumText($("spMaxTurnover").value),
     max_symbols: parseInt($("spMaxSymbols").value || "100", 10),
     price_filter_enabled: $("spPriceFilter").checked,
     max_price_usd: parseFloat($("spMaxPrice").value || "10000"),
@@ -2298,7 +2328,8 @@ async function applySettings() {
 function resetSettings() {
   $("spEnabled").checked = true;
   $("spTimeframe").value = "5";
-  $("spMinTurnover").value = 10000000;
+  $("spMinTurnover").value = "10,000,000";
+  $("spMaxTurnover").value = "0";
   $("spMaxSymbols").value = 100;
   $("spPriceFilter").checked = true;
   $("spMaxPrice").value = 10000;
@@ -2592,26 +2623,27 @@ const SCREENER_TITLES = {
 };
 
 function envFieldHtml(field) {
-  let control;
   if (field.kind === "bool") {
-    control = `<input type="checkbox" data-env-key="${esc(field.key)}"
-        ${field.value === "true" ? "checked" : ""} />`;
-  } else if (field.choices && field.choices.length) {
+    const help = field.help ? `<small>${esc(field.help)}</small>` : "";
+    return `<label class="sp-field sp-bool">
+      <input type="checkbox" data-env-key="${esc(field.key)}"
+        ${field.value === "true" ? "checked" : ""} />
+      <span>${esc(field.label)}${help}</span>
+    </label>`;
+  }
+  let control;
+  if (field.choices && field.choices.length) {
     control = `<select data-env-key="${esc(field.key)}">` +
       field.choices.map((choice) =>
         `<option value="${esc(choice)}" ${choice === field.value ? "selected" : ""}>${esc(choice)}</option>`
       ).join("") + "</select>";
   } else {
-    const type = field.kind === "int" || field.kind === "number" ? "number" : "text";
-    const step = field.kind === "int" ? "1" : "any";
-    const min = field.min !== null && field.min !== undefined ? `min="${field.min}"` : "";
-    const max = field.max !== null && field.max !== undefined ? `max="${field.max}"` : "";
-    control = `<input type="${type}" step="${step}" ${min} ${max}
+    const numeric = field.kind === "int" || field.kind === "number" || field.kind === "pct";
+    control = `<input type="text" ${numeric ? 'inputmode="decimal"' : ""}
         data-env-key="${esc(field.key)}" value="${esc(field.value)}" />`;
   }
-  const help = field.help ? `<div class="muted" style="font-size:11px;">${esc(field.help)}</div>` : "";
-  const boolClass = field.kind === "bool" ? " sp-bool" : "";
-  return `<div class="sp-field${boolClass}">
+  const help = field.help ? `<div class="muted" style="font-size:10.5px; line-height:1.15; margin-top:2px;">${esc(field.help)}</div>` : "";
+  return `<div class="sp-field">
     <label>${esc(field.label)}</label>${control}${help}
   </div>`;
 }
@@ -2622,8 +2654,13 @@ async function loadEnvFields(name, container) {
   );
   const data = await res.json();
   if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+  const fields = data.fields || [];
+  const checks = fields.filter((f) => f.kind === "bool").map(envFieldHtml).join("");
+  const inputs = fields.filter((f) => f.kind !== "bool").map(envFieldHtml).join("");
   container.innerHTML =
-    `<div class="sp-grid">${(data.fields || []).map(envFieldHtml).join("")}</div>`;
+    `<div class="env-fields">` +
+    (checks ? `<div class="sp-checks">${checks}</div>` : "") +
+    `<div class="sp-grid">${inputs}</div></div>`;
   return data;
 }
 
@@ -2675,7 +2712,7 @@ async function ensureEnvPanel(name) {
     try {
       const host = document.createElement("div");
       await loadEnvFields(name, host);
-      panel.querySelector(".sp-grid").replaceWith(host.firstElementChild);
+      panel.querySelector(".env-fields").replaceWith(host.firstElementChild);
       toast("Значения перечитаны из .env");
     } catch (err) {
       toast("Не удалось прочитать: " + err.message, true);
@@ -3408,7 +3445,7 @@ function renderCoinsList() {
       return `<div class="coin-row ${on ? "on" : ""}" data-coin="${esc(s.symbol)}">
         <b>${esc(s.symbol)}</b>
         <span class="${cls}">${sign}${chg.toFixed(2)}%</span>
-        <span class="turn">оборот $${((s.turnover_24h || 0) / 1e6).toFixed(1)}M</span>
+        <span class="turn">оборот ${fmtTurnover(s.turnover_24h)}</span>
         <span class="mark">${on ? "✓ в списке" : ""}</span>
         ${src}
       </div>`;
@@ -4036,7 +4073,7 @@ function renderVolatility(data) {
           <td class="muted">${(item.max_range_pct || 0).toFixed(2)}%</td>
           <td>${(item.spread_pct || 0).toFixed(3)}%</td>
           <td class="${cls}">${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%</td>
-          <td>${fastMoney(item.turnover_24h)}</td>
+          <td>${fmtTurnover(item.turnover_24h)}</td>
           <td>${fmtPrice(item.price)}</td>
           <td>
             <button data-vol-add="robot_grid1" data-symbol="${esc(item.symbol)}">＋ GRID1</button>
@@ -4273,10 +4310,34 @@ async function loadTape() {
   }
 }
 
+const TAPE_ZONE_LABELS = {
+  "poc+round": "POC + круглое",
+  poc: "POC",
+  round: "круглое",
+  none: "вне зон",
+};
+
+function tapeZone(e) {
+  const kind = String(e.zone_kind || "");
+  const priority = Number(e.zone_priority ?? 0);
+  if (!kind && !priority) return "—";
+  const label = TAPE_ZONE_LABELS[kind]
+    || (priority >= 3 ? "POC + круглое"
+      : priority === 2 ? "POC" : priority === 1 ? "круглое" : "вне зон");
+  const parts = [label];
+  if (e.zone_poc) parts.push("POC " + fmtPrice(Number(e.zone_poc)));
+  if (e.zone_round) parts.push("ур. " + fmtPrice(Number(e.zone_round)));
+  return parts.join(" · ");
+}
+
 function tapeEventDetail(e) {
+  const skip = new Set([
+    "ts", "event", "symbol",
+    "zone_priority", "zone_kind", "zone_poc", "zone_round",
+  ]);
   const parts = [];
   for (const [key, value] of Object.entries(e || {})) {
-    if (key === "ts" || key === "event" || key === "symbol") continue;
+    if (skip.has(key)) continue;
     if (value === null || value === undefined || value === "") continue;
     if (typeof value === "object") parts.push(JSON.stringify(value));
     else parts.push(`${key}: ${value}`);
@@ -4327,8 +4388,10 @@ function renderTape(data) {
     ["Текущая серия", streakText],
     ["Сделок сегодня", st.trades_today ?? 0],
     ["PnL за день", fastMoney(st.daily_pnl), dailyCls],
-    ["Статус", st.halted ? ("СТОП: " + (st.halt_reason || "halt")) : "работает",
-      st.halted ? "red" : "green"],
+    ["Статус",
+      st.halted ? ("СТОП: " + (st.halt_reason || "halt"))
+        : (robot.running ? "работает" : "остановлен"),
+      st.halted ? "red" : (robot.running ? "green" : "")],
     ["Пауза (монет)", cooldown],
     ["Макс. побед подряд", s.max_win_streak || 0],
     ["Издержки", fastMoney(s.costs)],
@@ -4376,10 +4439,11 @@ function renderTape(data) {
         <td class="time">${fmtTime(e.ts)}</td>
         <td><b>${esc(e.event || "")}</b></td>
         <td>${esc(e.symbol || (Array.isArray(e.symbols) ? e.symbols.join(",") : ""))}</td>
+        <td>${esc(tapeZone(e))}</td>
         <td class="muted" style="font-size:11px; max-width:520px; overflow:hidden; text-overflow:ellipsis;"
           title="${esc(tapeEventDetail(e))}">${esc(tapeEventDetail(e))}</td>
       </tr>`).join("")
-    : `<tr><td colspan="4" class="empty">Событий нет</td></tr>`;
+    : `<tr><td colspan="5" class="empty">Событий нет</td></tr>`;
 }
 
 const TAB_LOADERS = {

@@ -266,3 +266,38 @@ def test_state_snapshot(tmp_path: Path) -> None:
     assert len(state["levels"]) == 10
     assert state["pending"]
     assert state["dry_run"] is True
+
+
+def test_scan_symbols_filters_max_turnover() -> None:
+    from types import SimpleNamespace
+
+    from robot_grid1.scan import scan_symbols
+
+    class FakeScanClient:
+        async def get_all_tickers(self) -> list[dict[str, Any]]:
+            return [
+                {
+                    "symbol": "MINUSDT",
+                    "turnover24h": "5000000",
+                    "bid1Price": "100",
+                    "ask1Price": "100.05",
+                },
+                {
+                    "symbol": "BIGUSDT",
+                    "turnover24h": "50000000",
+                    "bid1Price": "100",
+                    "ask1Price": "100.05",
+                },
+            ]
+
+        async def get_klines(
+            self, symbol: str, interval: str = "1", limit: int = 10
+        ) -> list[Any]:
+            candle = SimpleNamespace(high=101.0, low=99.0, close=100.0)
+            return [candle] * limit
+
+    cfg = _cfg(max_24h_volume_usd=10_000_000.0)
+    picks, checked = asyncio.run(scan_symbols(FakeScanClient(), cfg))  # type: ignore[arg-type]
+
+    assert [pick.symbol for pick in picks] == ["MINUSDT"]
+    assert checked == 1
