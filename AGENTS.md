@@ -354,3 +354,16 @@ uv run pytest
 
 - `DRY_RUN=true` — сигналы только в `logs/activity_scanner.jsonl`, `sender` не вызывается.
 - Проверки на момент записи: `pytest` 843 passed, ruff/mypy чисто.
+
+## Список наблюдения (watchlist) — с 2026-12-24
+
+| Что | Как |
+|-----|-----|
+| Хранилище | `data/dashboard/watchlist.json` (`dashboard/watchlist.py`, `WatchlistStore`, атомарная запись) |
+| Авто-добавление | ⭐ (закрепление) в любом скринере + POC-сигналы → `add(symbol, source)`; при снятии звезды монета остаётся |
+| Вручную | кнопка ⚑ в таблицах сигналов/уровней/волатильности + поле «＋ В наблюдение» во вкладке |
+| Заметка | одна на монету (≤500 символов), сохраняется по Enter/уходу с поля |
+| Флажки | 5 цветов `red/yellow/green/blue/purple`; клик по точке ставит/снимает; группировка и фильтр по цвету |
+| API | `GET /api/watchlist` (живые price/change_24h_pct/turnover_24h/atr_pct), `POST /api/watchlist/{add,update,remove}` |
+| Вкладка | нижний ряд вкладок (первая после `.tabs-break`); обновление при открытии и раз в ~55 с, пока активна |
+| Тесты | `tests/test_watchlist.py`; на момент записи `pytest` 860 passed |

@@ -353,6 +353,50 @@
     .poc-add:hover, .trend-add:hover, .sig-add:hover { background: var(--green); color: #08121e; }
     .sig-pin { color: var(--yellow); }
     .sig-pin:hover { background: var(--yellow); color: #08121e; }
+    .sig-watch {
+      background: transparent; border: 1px solid var(--border); color: var(--blue);
+      border-radius: 6px; padding: 2px 6px; font-size: 11px; cursor: pointer;
+    }
+    .sig-watch:hover { background: var(--blue); color: #08121e; }
+    .wl-add-input { width: 200px; min-width: 150px; height: 34px; }
+    .wl-flags { display: inline-flex; gap: 5px; align-items: center; }
+    .wl-flag {
+      width: 16px; height: 16px; padding: 0; min-width: 0;
+      border-radius: 50%; border: 2px solid transparent;
+      background: var(--c, var(--muted)); opacity: .32;
+      cursor: pointer; transition: .15s;
+    }
+    .wl-flag:hover { opacity: .75; }
+    .wl-flag.on {
+      opacity: 1; border-color: #fff;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, .12);
+    }
+    .wl-src {
+      display: inline-block; margin: 1px 2px 1px 0; padding: 1px 6px;
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 999px; font-size: 10.5px; color: var(--muted);
+      white-space: nowrap;
+    }
+    .wl-note {
+      width: 100%; min-width: 200px; height: 30px; padding: 4px 8px;
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 7px; font-size: 12px; color: var(--text);
+    }
+    .wl-note:focus { border-color: var(--accent); }
+    .wl-del {
+      background: transparent; border: 1px solid var(--border); color: var(--red);
+      border-radius: 6px; padding: 2px 6px; font-size: 11px; cursor: pointer;
+    }
+    .wl-del:hover { background: var(--red); color: #fff; }
+    .wl-group td {
+      background: var(--panel-2); padding: 7px 12px; font-size: 12px;
+      font-weight: 700; color: var(--text);
+      border-bottom: 1px solid var(--border);
+    }
+    .wl-group .wl-dot {
+      display: inline-block; width: 10px; height: 10px;
+      border-radius: 50%; margin-right: 6px; vertical-align: middle;
+    }
     .atr-val { font-weight: 700; }
     .atr-val.high { color: var(--yellow); } .atr-val.mid { color: var(--blue); }
     .atr-val.low { color: var(--muted); }
@@ -538,6 +582,7 @@
       <button class="tab-btn" data-tab="news">Новости</button>
       <button class="tab-btn" data-tab="algobigg">AlgoBigg</button>
       <div class="tabs-break" aria-hidden="true"></div>
+      <button class="tab-btn" data-tab="watchlist">Список наблюдения</button>
       <button class="tab-btn" data-tab="fast01">Fast01</button>
       <button class="tab-btn" data-tab="grid1">GRID1</button>
       <button class="tab-btn" data-tab="tape">TapeScalper</button>
@@ -691,6 +736,66 @@
           <tr><td colspan="11" class="empty">Загрузка…</td></tr>
         </tbody>
       </table>
+    </div>
+  </div>
+
+  <!-- ==================== СПИСОК НАБЛЮДЕНИЯ ==================== -->
+  <div class="tab-content" id="contentWatchlist" data-tab="watchlist">
+    <h2>Список наблюдения</h2>
+    <div class="scr-bar">
+      <input class="wl-add-input" id="wlSymbol" type="text"
+        placeholder="Тикер: BTCUSDT или BTC" autocomplete="off" />
+      <button class="primary" id="wlAddBtn">＋ В наблюдение</button>
+      <button id="wlRefresh">Обновить</button>
+      <span class="muted scr-meta" id="wlMeta">—</span>
+    </div>
+    <div class="filters">
+      <div class="grow"><input id="wlSearch" placeholder="Поиск по монете или комментарию" /></div>
+      <select id="wlGroup">
+        <option value="color" selected>Группировка: флажки</option>
+        <option value="none">Без группировки</option>
+      </select>
+      <select id="wlSort">
+        <option value="added_desc" selected>Добавлена ↓</option>
+        <option value="added_asc">Добавлена ↑</option>
+        <option value="symbol_asc">Монета A→Я</option>
+        <option value="price_desc">Цена ↓</option>
+        <option value="price_asc">Цена ↑</option>
+        <option value="change_desc">Δ24ч ↓</option>
+        <option value="change_asc">Δ24ч ↑</option>
+        <option value="turnover_desc">Оборот ↓</option>
+        <option value="turnover_asc">Оборот ↑</option>
+        <option value="atr_desc">ATR ↓</option>
+        <option value="atr_asc">ATR ↑</option>
+      </select>
+      <select id="wlColorFilter">
+        <option value="">Все флажки</option>
+        <option value="none">Без флажка</option>
+        <option value="red">Красный</option>
+        <option value="yellow">Жёлтый</option>
+        <option value="green">Зелёный</option>
+        <option value="blue">Синий</option>
+        <option value="purple">Фиолетовый</option>
+      </select>
+    </div>
+    <div class="table-wrap" style="max-height: 68vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Флажок</th><th>Цена</th><th>Δ24ч</th>
+            <th>Оборот 24ч</th><th>ATR</th><th>Источник</th>
+            <th>Добавлена (МСК)</th><th>Комментарий</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="wlBody">
+          <tr><td colspan="10" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      ⭐ в любом скринере автоматически добавляет монету сюда. Флажок — клик по цветной точке
+      (повторный клик снимает), комментарий сохраняется по Enter или уходу с поля.
+      Кнопка «⚑» в таблицах сигналов добавляет монету вручную.
     </div>
   </div>
 
@@ -1113,11 +1218,11 @@
           <tr>
             <th>Монета</th><th>Направление</th><th>Уровень POC</th>
             <th>Цена</th><th>До уровня</th><th>В зоне</th><th>Окна</th>
-            <th>Объём</th><th>Уровней</th>
+            <th>Объём</th><th>Уровней</th><th>В наблюдение</th>
           </tr>
         </thead>
         <tbody id="pocScreenerBody">
-          <tr><td colspan="9" class="empty">Загрузка…</td></tr>
+          <tr><td colspan="10" class="empty">Загрузка…</td></tr>
         </tbody>
       </table>
     </div>
@@ -2101,6 +2206,8 @@ function comboRowHtml(name, s) {
     <td>
       <button class="sig-pin" data-symbol="${esc(s.symbol)}" data-screener="${esc(s.screener)}"
           data-pinned="${s.pinned ? "1" : "0"}" title="${pinTitle}">${s.pinned ? "★" : "☆"}</button>
+      <button class="sig-watch" data-watch-symbol="${esc(s.symbol)}"
+          title="В список наблюдения">⚑</button>
       <button class="sig-add" data-symbol="${esc(s.symbol)}" data-screener="${esc(s.screener)}"
           title="Добавить монету роботу">＋</button>
     </td>
@@ -4076,6 +4183,7 @@ function renderVolatility(data) {
           <td>${fmtTurnover(item.turnover_24h)}</td>
           <td>${fmtPrice(item.price)}</td>
           <td>
+            <button class="sig-watch" data-watch-symbol="${esc(item.symbol)}" title="В список наблюдения">⚑</button>
             <button data-vol-add="robot_grid1" data-symbol="${esc(item.symbol)}">＋ GRID1</button>
             <button data-vol-add="robot_fast01" data-symbol="${esc(item.symbol)}">＋ Fast01</button>
           </td>
@@ -4446,6 +4554,263 @@ function renderTape(data) {
     : `<tr><td colspan="5" class="empty">Событий нет</td></tr>`;
 }
 
+// ==================== Список наблюдения ====================
+const WL_COLOR_HEX = {
+  red: "#ff5c6c", yellow: "#ffc857", green: "#2ecc71",
+  blue: "#4dabf7", purple: "#b197fc",
+};
+let wlData = {
+  items: [],
+  colors: Object.keys(WL_COLOR_HEX),
+  color_titles: {},
+  source_titles: {},
+};
+let wlLoadedAt = 0;
+
+function wlNum(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function wlCmpNum(a, b, dir) {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return dir * (a - b);
+}
+
+function wlSorted(items, mode) {
+  const list = items.slice();
+  if (mode === "symbol_asc") {
+    list.sort((a, b) => String(a.symbol).localeCompare(String(b.symbol)));
+  } else if (mode === "added_desc" || mode === "added_asc") {
+    const dir = mode === "added_desc" ? -1 : 1;
+    list.sort((a, b) => dir * String(a.added_at || "").localeCompare(String(b.added_at || "")));
+  } else {
+    const fields = {
+      price: "price", change: "change_24h_pct",
+      turnover: "turnover_24h", atr: "atr_pct",
+    };
+    const [field, dirKey] = mode.split("_");
+    const key = fields[field] || "price";
+    const dir = dirKey === "desc" ? -1 : 1;
+    list.sort((a, b) => wlCmpNum(wlNum(a[key]), wlNum(b[key]), dir));
+  }
+  return list;
+}
+
+function wlFlagHtml(it) {
+  const colors = wlData.colors || Object.keys(WL_COLOR_HEX);
+  const titles = wlData.color_titles || {};
+  const flags = colors.map((c) =>
+    `<button class="wl-flag ${it.color === c ? "on" : ""}" data-wl-color="${c}"
+      data-wl-symbol="${esc(it.symbol)}" title="${esc(titles[c] || c)}"
+      style="--c:${WL_COLOR_HEX[c] || "#8b98ad"}"></button>`
+  ).join("");
+  return `<div class="wl-flags">${flags}</div>`;
+}
+
+function wlRowHtml(it) {
+  const titles = wlData.source_titles || {};
+  const sources = (it.sources || []).map((key) => titles[key] || key);
+  const srcHtml = sources.length
+    ? sources.map((name) => `<span class="wl-src">${esc(name)}</span>`).join("")
+    : '<span class="muted">—</span>';
+  const price = wlNum(it.price);
+  const chg = wlNum(it.change_24h_pct);
+  const atrV = wlNum(it.atr_pct);
+  const turnover = wlNum(it.turnover_24h);
+  return `<tr>
+    <td class="sym" data-symbol="${esc(it.symbol)}" title="Открыть в Tiger Trade">${esc(it.symbol)}</td>
+    <td>${wlFlagHtml(it)}</td>
+    <td>${price !== null ? fmtPrice(price) : "—"}</td>
+    <td>${chg !== null ? fmtChange(chg) : '<span class="chg-flat">—</span>'}</td>
+    <td>${turnover !== null ? fmtTurnover(turnover) : "—"}</td>
+    <td>${fmtAtr(atrV)}</td>
+    <td>${srcHtml}</td>
+    <td class="time">${fmtTime(it.added_at)}</td>
+    <td><input class="wl-note" data-wl-symbol="${esc(it.symbol)}"
+      value="${esc(it.note || "")}" placeholder="Комментарий…" maxlength="500" /></td>
+    <td><button class="wl-del" data-wl-symbol="${esc(it.symbol)}" title="Удалить из наблюдения">✕</button></td>
+  </tr>`;
+}
+
+function renderWatchlist() {
+  const body = $("wlBody");
+  if (!body) return;
+  const q = ($("wlSearch").value || "").trim().toUpperCase();
+  const colorFilter = $("wlColorFilter").value || "";
+  let items = (wlData.items || []).filter((it) => {
+    if (colorFilter === "none" && it.color) return false;
+    if (colorFilter && colorFilter !== "none" && it.color !== colorFilter) return false;
+    if (q) {
+      const hay = `${it.symbol} ${it.note || ""} ${(it.sources || []).join(" ")}`.toUpperCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  items = wlSorted(items, $("wlSort").value || "added_desc");
+  if (!items.length) {
+    const total = (wlData.items || []).length;
+    const msg = total
+      ? "Ничего не найдено по фильтру."
+      : "Список пуст — нажмите ⭐ у сигнала в скринере или добавьте тикер вручную.";
+    body.innerHTML = `<tr><td colspan="10" class="empty">${msg}</td></tr>`;
+    return;
+  }
+  const grouping = $("wlGroup").value || "color";
+  if (grouping === "none") {
+    body.innerHTML = items.map(wlRowHtml).join("");
+    return;
+  }
+  const titles = wlData.color_titles || {};
+  const colors = wlData.colors || Object.keys(WL_COLOR_HEX);
+  const groups = [...colors, ""];
+  let html = "";
+  for (const color of groups) {
+    const group = items.filter((it) => (it.color || "") === color);
+    if (!group.length) continue;
+    const title = color ? (titles[color] || color) : "Без флажка";
+    const dot = color ? (WL_COLOR_HEX[color] || "#8b98ad") : "#586275";
+    html += `<tr class="wl-group"><td colspan="10">
+      <span class="wl-dot" style="background:${dot}"></span>${esc(title)}
+      <span class="muted" style="font-weight:500"> · ${group.length}</span></td></tr>`;
+    html += group.map(wlRowHtml).join("");
+  }
+  body.innerHTML = html;
+}
+
+async function loadWatchlist() {
+  $("wlMeta").textContent = "загрузка…";
+  try {
+    const res = await fetch("/api/watchlist", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "ошибка списка");
+    wlData = data;
+    wlLoadedAt = Date.now();
+    renderWatchlist();
+    const count = (data.items || []).length;
+    const market = data.market_ok === false ? " · рынок недоступен" : "";
+    $("wlMeta").textContent = `монет: ${count} · обновлено ${fmtClock(data.updated_at)}${market}`;
+  } catch (err) {
+    $("wlMeta").textContent = "нет связи: " + err.message;
+    $("wlBody").innerHTML = `<tr><td colspan="10" class="empty">Ошибка: ${esc(err.message)}</td></tr>`;
+  }
+}
+
+async function addWatchSymbol(raw) {
+  const symbol = String(raw || "").trim();
+  if (!symbol) return;
+  try {
+    const res = await fetch("/api/watchlist/add", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbol }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    toast("В списке наблюдения: " + data.item.symbol);
+    if ($("wlSymbol") && $("wlSymbol").value.trim()) $("wlSymbol").value = "";
+    if ($("contentWatchlist").classList.contains("active")) loadWatchlist();
+  } catch (err) {
+    toast("Не удалось добавить: " + err.message, true);
+  }
+}
+
+async function setWatchColor(symbol, color) {
+  const item = (wlData.items || []).find((it) => it.symbol === symbol);
+  if (!item) return;
+  const next = item.color === color ? "" : color;
+  try {
+    const res = await fetch("/api/watchlist/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbol, color: next }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    item.color = data.item.color;
+    item.updated_at = data.item.updated_at;
+    renderWatchlist();
+  } catch (err) {
+    toast("Не удалось поставить флажок: " + err.message, true);
+  }
+}
+
+async function updateWatchNote(symbol, note) {
+  const item = (wlData.items || []).find((it) => it.symbol === symbol);
+  if (!item) return;
+  const text = String(note || "").trim();
+  if ((item.note || "") === text) return;
+  const prev = item.note || "";
+  item.note = text;
+  try {
+    const res = await fetch("/api/watchlist/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbol, note: text }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    item.note = data.item.note;
+    item.updated_at = data.item.updated_at;
+  } catch (err) {
+    item.note = prev;
+    toast("Не удалось сохранить комментарий: " + err.message, true);
+  }
+}
+
+async function removeWatchSymbol(symbol) {
+  if (!confirm(`Удалить ${symbol} из списка наблюдения?`)) return;
+  try {
+    const res = await fetch("/api/watchlist/remove", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbol }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    wlData.items = (wlData.items || []).filter((it) => it.symbol !== symbol);
+    renderWatchlist();
+    $("wlMeta").textContent = `монет: ${wlData.items.length}`;
+    toast("Удалено из наблюдения: " + symbol);
+  } catch (err) {
+    toast("Не удалось удалить: " + err.message, true);
+  }
+}
+
+$("wlAddBtn").addEventListener("click", () => addWatchSymbol($("wlSymbol").value));
+$("wlSymbol").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); addWatchSymbol($("wlSymbol").value); }
+});
+$("wlRefresh").addEventListener("click", loadWatchlist);
+$("wlSearch").addEventListener("input", renderWatchlist);
+$("wlGroup").addEventListener("change", renderWatchlist);
+$("wlSort").addEventListener("change", renderWatchlist);
+$("wlColorFilter").addEventListener("change", renderWatchlist);
+$("wlBody").addEventListener("click", (e) => {
+  const flag = e.target.closest("[data-wl-color]");
+  if (flag) { setWatchColor(flag.dataset.wlSymbol, flag.dataset.wlColor); return; }
+  const del = e.target.closest(".wl-del");
+  if (del) removeWatchSymbol(del.dataset.wlSymbol);
+});
+$("wlBody").addEventListener("change", (e) => {
+  if (e.target.matches(".wl-note")) updateWatchNote(e.target.dataset.wlSymbol, e.target.value);
+});
+$("wlBody").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.matches(".wl-note")) { e.preventDefault(); e.target.blur(); }
+});
+// Фаза перехвата: кнопка ⚑ не должна открывать Tiger (строка может иметь data-symbol).
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-watch-symbol]");
+  if (!btn) return;
+  e.stopPropagation();
+  e.preventDefault();
+  addWatchSymbol(btn.dataset.watchSymbol);
+}, true);
+
 const TAB_LOADERS = {
   all: load,
   impulse: loadImpulseTabSettings,
@@ -4456,6 +4821,7 @@ const TAB_LOADERS = {
   streak: loadLevels,
   pump: load,
   poc: () => { loadPocLevels(); loadPocSignals(); switchPocSubTab("all"); },
+  watchlist: loadWatchlist,
   fast01: loadFast01,
   grid1: loadGrid1,
   tape: loadTape,
@@ -4799,8 +5165,9 @@ function renderPocSignals(data) {
     const dirText = s.direction === "long" ? "LONG" : "SHORT";
     const isPinned = s.pinned;
     const pinBtn = isPinned
-      ? `<button class="poc-pin" data-id="${esc(s.signal_id)}" title="Открепить">★</button>`
-      : `<button class="poc-pin" data-id="${esc(s.signal_id)}" title="Закрепить">☆</button>`;
+      ? `<button class="poc-pin" data-id="${esc(s.signal_id)}" data-pinned="1" title="Открепить">★</button>`
+      : `<button class="poc-pin" data-id="${esc(s.signal_id)}" data-pinned="0" title="Закрепить">☆</button>`;
+    const watchBtn = `<button class="sig-watch" data-watch-symbol="${esc(s.symbol)}" title="В список наблюдения">⚑</button>`;
     const action = pending
       ? `<button class="primary poc-confirm" data-id="${esc(s.signal_id)}" data-symbol="${esc(s.symbol)}">Подтвердить</button>`
       : "—";
@@ -4817,7 +5184,7 @@ function renderPocSignals(data) {
       <td class="muted" style="font-size:12px">${esc((s.windows || []).join(", "))}</td>
       <td class="time">${fmtClock(s.ts)}</td>
       <td>${pinBtn}</td>
-      <td>${action} ${addBtn} ${delBtn}</td>
+      <td>${action} ${addBtn} ${watchBtn} ${delBtn}</td>
     </tr>`;
   }).join("");
   const colspan = isPinnedTab ? 10 : 10;
@@ -4826,7 +5193,7 @@ function renderPocSignals(data) {
     btn.addEventListener("click", () => confirmPocSignal(btn.dataset.id, btn.dataset.symbol));
   });
   $("pocBody").querySelectorAll(".poc-pin").forEach((btn) => {
-    btn.addEventListener("click", () => togglePocPin(btn.dataset.id));
+    btn.addEventListener("click", () => togglePocPin(btn.dataset.id, btn.dataset.pinned === "1"));
   });
   $("pocBody").querySelectorAll(".poc-del").forEach((btn) => {
     btn.addEventListener("click", () => deletePocSignal(btn.dataset.id));
@@ -4869,13 +5236,14 @@ function renderPocLevels(rows) {
       <td class="muted" style="font-size:12px">${esc(row.windows || "")}</td>
       <td>${fmtTurnover(row.volume)}</td>
       <td>${row.levels ?? "—"}</td>
+      <td><button class="sig-watch" data-watch-symbol="${esc(row.symbol)}" title="В список наблюдения">⚑</button></td>
     </tr>`;
   }).join("");
   body.innerHTML = html ||
-    `<tr><td colspan="9" class="empty">Уровней нет — зайдите позже или нажмите «Сканировать».</td></tr>`;
+    `<tr><td colspan="10" class="empty">Уровней нет — зайдите позже или нажмите «Сканировать».</td></tr>`;
 }
 
-async function togglePocPin(signalId) {
+async function togglePocPin(signalId, isPinned) {
   try {
     const res = await fetch("/api/poc-signals/pin", {
       method: "POST",
@@ -4977,6 +5345,7 @@ function renderTrendSignals(data) {
       : `<button class="trend-pin" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" title="Закрепить">☆</button>`;
     const delBtn = `<button class="trend-del" data-screener="${esc(s.screener)}" data-symbol="${esc(s.symbol)}" title="Удалить">✕</button>`;
     const addBtn = `<button class="trend-add" data-symbol="${esc(s.symbol)}" title="Добавить монету в robot_trend">＋</button>`;
+    const watchBtn = `<button class="sig-watch" data-watch-symbol="${esc(s.symbol)}" title="В список наблюдения">⚑</button>`;
     const detail = s.detail || {};
     const detailParts = [];
     for (const [k, v] of Object.entries(detail)) {
@@ -4993,7 +5362,7 @@ function renderTrendSignals(data) {
       <td>${pinBtn}</td>
       <td class="time">${fmtClock(s.found_at)}</td>
       <td class="muted" style="font-size:11px; max-width:200px; overflow:hidden; text-overflow:ellipsis;" title="${esc(detailText)}">${esc(detailText)}</td>
-      <td>${addBtn} ${delBtn}</td>
+      <td>${addBtn} ${watchBtn} ${delBtn}</td>
     </tr>`;
   }).join("");
   $("trendBody").innerHTML = rows || `<tr><td colspan="9" class="empty">Сигналов нет</td></tr>`;
@@ -5107,7 +5476,7 @@ function renderLevels() {
         <td>${fmtPrice(s.price)}</td>
         <td>${esc(s.label || s.title || "")}</td>
         <td>${score}</td>
-        <td>${pinBtn}</td>
+        <td>${pinBtn} <button class="sig-watch" data-watch-symbol="${esc(s.symbol)}" title="В список наблюдения">⚑</button></td>
         <td class="time">${fmtClock(s.found_at)}</td>
         <td class="muted" style="font-size:11px; max-width:260px; overflow:hidden; text-overflow:ellipsis;" title="${esc(detailText(s.detail))}">${esc(detailText(s.detail))}</td>
         <td>${delBtn}</td>
@@ -5202,6 +5571,10 @@ setInterval(() => {
 setInterval(() => {
   if ($("robotSubContentHealth").classList.contains("active")) loadHealth();
 }, 15000);
+setInterval(() => {
+  if ($("contentWatchlist").classList.contains("active")
+      && Date.now() - wlLoadedAt > 55000) loadWatchlist();
+}, 10000);
 </script>
 </body>
 </html>

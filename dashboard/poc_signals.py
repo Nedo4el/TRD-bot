@@ -221,6 +221,11 @@ class PocSignalStore:
         self._persist()
         return True
 
+    def get_symbol(self, signal_id: str) -> str | None:
+        """Тикер сигнала по signal_id (для списка наблюдения)."""
+        record = self._find(signal_id)
+        return record.symbol if record is not None else None
+
     def delete_signal(self, signal_id: str) -> bool:
         """Удалить один POC-сигнал по signal_id."""
         for i, record in enumerate(self._records):

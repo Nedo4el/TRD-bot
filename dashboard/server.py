@@ -60,6 +60,11 @@ from dashboard.store import SignalStore, now_iso
 from dashboard.symbols import SymbolsCache
 from dashboard.tape import dashboard_payload as tape_payload
 from dashboard.trade_store import TradeStore
+from dashboard.watchlist import (
+    WatchlistStore,
+    normalize_symbol,
+    watchlist_payload,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -82,12 +87,16 @@ async def lifespan(app: Starlette) -> AsyncIterator[None]:
         auto_scan_loader=AutoScanConfig.load,
     )
     trade_store = TradeStore()
+    watchlist = WatchlistStore()
+    watchlist.sync_pinned(store.snapshot().get("signals", []))
+    watchlist.sync_pinned(poc_signals.snapshot().get("signals", []), "poc")
     app.state.config = config
     app.state.store = store
     app.state.scheduler = scheduler
     app.state.trade_store = trade_store
     app.state.symbols_cache = SymbolsCache()
     app.state.poc_signals = poc_signals
+    app.state.watchlist = watchlist
     scheduler.start()
     try:
         yield
@@ -153,6 +162,10 @@ async def api_signal_pin(request: Request) -> JSONResponse:
     ok = store.pin_signal(screener, symbol, pinned)
     if not ok:
         return JSONResponse({"ok": False, "error": "сигнал не найден"}, status_code=404)
+    if pinned:
+        watchlist = getattr(request.app.state, "watchlist", None)
+        if watchlist is not None:
+            watchlist.add(symbol, source=screener)
     return JSONResponse({"ok": True, "pinned": pinned}, headers=_NO_CACHE)
 
 
@@ -314,6 +327,11 @@ async def api_poc_signal_pin(request: Request) -> JSONResponse:
     ok = store.pin_signal(signal_id, pinned)
     if not ok:
         return JSONResponse({"ok": False, "error": "сигнал не найден"}, status_code=404)
+    if pinned:
+        watchlist = getattr(request.app.state, "watchlist", None)
+        symbol = store.get_symbol(signal_id)
+        if watchlist is not None and symbol:
+            watchlist.add(symbol, source="poc")
     return JSONResponse({"ok": True, "pinned": pinned}, headers=_NO_CACHE)
 
 
@@ -1198,6 +1216,79 @@ async def api_open_tiger(request: Request) -> JSONResponse:
     )
 
 
+async def api_watchlist_get(request: Request) -> JSONResponse:
+    """Список наблюдения с живыми метриками (цена, Δ24ч, оборот, ATR)."""
+    store: WatchlistStore = request.app.state.watchlist
+    payload = await watchlist_payload(store)
+    return JSONResponse(payload, headers=_NO_CACHE)
+
+
+async def _json_object(request: Request) -> dict[str, Any] | None:
+    """Тело запроса как JSON-объект; None — не JSON или не объект."""
+    try:
+        body = await request.json()
+    except (ValueError, AttributeError):
+        return None
+    return body if isinstance(body, dict) else None
+
+
+def _watchlist_error(message: str, status: int = 400) -> JSONResponse:
+    return JSONResponse({"ok": False, "error": message}, status_code=status)
+
+
+async def api_watchlist_add(request: Request) -> JSONResponse:
+    """Добавить монету вручную: {symbol}."""
+    body = await _json_object(request)
+    if body is None:
+        return _watchlist_error("JSON object required")
+    symbol = normalize_symbol(str(body.get("symbol", "")))
+    if symbol is None:
+        return _watchlist_error("неверный тикер")
+    store: WatchlistStore = request.app.state.watchlist
+    item = store.add(symbol, source="manual")
+    if item is None:
+        return _watchlist_error("неверный тикер")
+    return JSONResponse({"ok": True, "item": item.to_dict()}, headers=_NO_CACHE)
+
+
+async def api_watchlist_update(request: Request) -> JSONResponse:
+    """Изменить флажок и/или заметку: {symbol, color?, note?}."""
+    body = await _json_object(request)
+    if body is None:
+        return _watchlist_error("JSON object required")
+    symbol = normalize_symbol(str(body.get("symbol", "")))
+    if symbol is None:
+        return _watchlist_error("неверный тикер")
+    if "color" not in body and "note" not in body:
+        return _watchlist_error("color или note обязательны")
+    store: WatchlistStore = request.app.state.watchlist
+    try:
+        item = store.update(
+            symbol,
+            color=body.get("color") if "color" in body else None,
+            note=body.get("note") if "note" in body else None,
+        )
+    except ValueError as exc:
+        return _watchlist_error(str(exc))
+    if item is None:
+        return _watchlist_error("монета не найдена", 404)
+    return JSONResponse({"ok": True, "item": item.to_dict()}, headers=_NO_CACHE)
+
+
+async def api_watchlist_remove(request: Request) -> JSONResponse:
+    """Удалить монету из списка наблюдения: {symbol}."""
+    body = await _json_object(request)
+    if body is None:
+        return _watchlist_error("JSON object required")
+    symbol = normalize_symbol(str(body.get("symbol", "")))
+    if symbol is None:
+        return _watchlist_error("неверный тикер")
+    store: WatchlistStore = request.app.state.watchlist
+    if not store.remove(symbol):
+        return _watchlist_error("монета не найдена", 404)
+    return JSONResponse({"ok": True}, headers=_NO_CACHE)
+
+
 def create_app() -> Starlette:
     """Собрать ASGI-приложение."""
     routes = [
@@ -1231,6 +1322,10 @@ def create_app() -> Starlette:
         ),
         Route("/api/fast01", api_fast01),
         Route("/api/tape", api_tape),
+        Route("/api/watchlist", api_watchlist_get),
+        Route("/api/watchlist/add", api_watchlist_add, methods=["POST"]),
+        Route("/api/watchlist/update", api_watchlist_update, methods=["POST"]),
+        Route("/api/watchlist/remove", api_watchlist_remove, methods=["POST"]),
         Route("/api/scanners", api_scanners_list),
         Route("/api/scanners/{name}", api_alt_scanner),
         Route("/api/scanners/{name}/start", api_alt_scanner_start, methods=["POST"]),
