@@ -141,6 +141,36 @@ def test_max_turnover_field_defaults_and_thousands_separators(
     assert field.to_dict("50000000")["value"] == "50,000,000"
 
 
+def test_poc_settings_have_turnover_limits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """У POC-сигналов есть свои мин./макс. оборот 24ч."""
+    fields = module.fields_for("yrovni")
+    assert fields is not None
+    by_key = {field.key: field for field in fields}
+    assert by_key["MIN_TURNOVER_24H"].label == "Мин. оборот 24ч ($)"
+    assert by_key["MIN_TURNOVER_24H"].default == "10000000"
+    assert by_key["MAX_TURNOVER_24H"].label == "Макс. оборот 24ч ($, 0 = без лимита)"
+    assert by_key["MAX_TURNOVER_24H"].default == "0"
+
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    bot_dir = tmp_path / "bot_screener_yrovni"
+    bot_dir.mkdir()
+    (bot_dir / ".env").write_text("MIN_TURNOVER_24H=50000000\n", encoding="utf-8")
+
+    saved = module.write_settings(
+        "yrovni",
+        {"MIN_TURNOVER_24H": "10,000,000", "MAX_TURNOVER_24H": "50,000,000"},
+    )
+    assert saved == {
+        "MIN_TURNOVER_24H": "10000000",
+        "MAX_TURNOVER_24H": "50000000",
+    }
+    values = module.read_settings("yrovni")
+    assert values["MIN_TURNOVER_24H"] == "10000000"
+    assert values["MAX_TURNOVER_24H"] == "50000000"
+
+
 def test_robots_have_max_turnover_field() -> None:
     """У роботов рядом с мин. оборотом есть поле макс. оборота."""
     for name in ("fast01", "grid1", "volatility", "tape"):

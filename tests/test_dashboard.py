@@ -1558,6 +1558,9 @@ def test_scan_poc_returns_signal_from_scanner(monkeypatch: pytest.MonkeyPatch) -
         def names(self, key: str, default: tuple[str, ...] = ()) -> list[str]:
             return ["AKEUSDT"]
 
+        def number(self, key: str, default: float) -> float:
+            return default
+
     class FakeFetcher:
         async def get_tickers(self) -> list[dict[str, Any]]:
             return []
@@ -1593,6 +1596,9 @@ def test_scan_poc_raises_when_every_symbol_fails(
     class FakeEnv:
         def names(self, key: str, default: tuple[str, ...] = ()) -> list[str]:
             return ["AAAUSDT", "BBBUSDT"]
+
+        def number(self, key: str, default: float) -> float:
+            return default
 
     class FailingScanner:
         def __init__(self, config: object, symbol: str) -> None:
@@ -1633,6 +1639,9 @@ def test_scan_poc_universe_uses_dashboard_filter(
     class FakeEnv:
         def names(self, key: str, default: tuple[str, ...] = ()) -> list[str]:
             return ["ZZZUSDT"]
+
+        def number(self, key: str, default: float) -> float:
+            return 100.0 if key == "MIN_TURNOVER_24H" else 0.0
 
     class FakeFetcher:
         async def get_tickers(self) -> list[dict[str, Any]]:
@@ -1722,6 +1731,9 @@ def test_scan_poc_universe_filters_expensive_coins(
         def names(self, key: str, default: tuple[str, ...] = ()) -> list[str]:
             return ["ZZZUSDT"]
 
+        def number(self, key: str, default: float) -> float:
+            return 100.0 if key == "MIN_TURNOVER_24H" else 0.0
+
     class FakeFetcher:
         async def get_tickers(self) -> list[dict[str, Any]]:
             return [
@@ -1779,6 +1791,50 @@ def test_scan_poc_universe_filters_expensive_coins(
     calls.clear()
     assert asyncio.run(scan_poc(spec)) == []
     assert calls == ["ZZZUSDT", "AAAUSDT", "BBBUSDT"]
+
+
+def test_poc_universe_uses_env_turnover_limits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Мин./макс. оборот 24ч POC берутся из bot_screener_yrovni/.env."""
+    from dashboard.adapters import _poc_universe
+
+    env_values = {"MIN_TURNOVER_24H": 150.0, "MAX_TURNOVER_24H": 350.0}
+
+    class FakeEnv:
+        def names(self, key: str, default: tuple[str, ...] = ()) -> list[str]:
+            return []
+
+        def number(self, key: str, default: float) -> float:
+            return env_values.get(key, default)
+
+    class FakeFetcher:
+        async def get_tickers(self) -> list[dict[str, Any]]:
+            return [
+                {
+                    "symbol": symbol,
+                    "turnover24h": turnover,
+                    "priceChangePercent": "1",
+                    "lastPrice": "1",
+                }
+                for symbol, turnover in (
+                    ("AAAUSDT", "100"),
+                    ("BBBUSDT", "200"),
+                    ("CCCUSDT", "400"),
+                )
+            ]
+
+    settings = AllCoinsSettings(min_turnover_24h=1_000_000, max_symbols=10)
+    symbol_list = asyncio.run(
+        _poc_universe(FakeFetcher(), FakeEnv(), settings)  # type: ignore[arg-type]
+    )
+    assert symbol_list == ["BBBUSDT"]
+
+    env_values["MAX_TURNOVER_24H"] = 0.0
+    symbol_list = asyncio.run(
+        _poc_universe(FakeFetcher(), FakeEnv(), settings)  # type: ignore[arg-type]
+    )
+    assert symbol_list == ["CCCUSDT", "BBBUSDT"]
 
 
 def test_poc_pending_signal_expires(

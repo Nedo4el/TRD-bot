@@ -794,8 +794,15 @@ async def _poc_universe(
     env: ScreenerEnv,
     settings: AllCoinsSettings,
 ) -> list[str]:
-    """Символы POC: явные POC_SYMBOLS + рынок по общему фильтру дашборда."""
+    """Символы POC: явные POC_SYMBOLS + рынок по фильтру POC и дашборда.
+
+    Мин./макс. оборот 24ч берутся из ``bot_screener_yrovni/.env``
+    (``MIN_TURNOVER_24H`` / ``MAX_TURNOVER_24H``); исключения, макс. цена,
+    Δ24ч и лимит монет — из настроек панели «Все монеты».
+    """
     manual = [symbol.upper() for symbol in env.names("POC_SYMBOLS", ())]
+    min_turnover = max(0.0, env.number("MIN_TURNOVER_24H", 10_000_000.0))
+    max_turnover = max(0.0, env.number("MAX_TURNOVER_24H", 0.0))
     exclude = set(settings.exclude_symbols) | set(manual)
     market: list[tuple[str, float]] = []
     for ticker in await fetcher.get_tickers():
@@ -808,9 +815,9 @@ async def _poc_universe(
             price = float(ticker.get("lastPrice", "0"))
         except (TypeError, ValueError):
             continue
-        if turnover < settings.min_turnover_24h or price <= 0:
+        if turnover < min_turnover or price <= 0:
             continue
-        if settings.max_turnover_24h > 0 and turnover > settings.max_turnover_24h:
+        if max_turnover > 0 and turnover > max_turnover:
             continue
         if settings.price_filter_enabled and price > settings.max_price_usd:
             continue
@@ -823,12 +830,13 @@ async def _poc_universe(
 
 
 async def scan_poc(spec: ScreenerSpec) -> list[Signal]:
-    """Уровни POC: рынок по общему фильтру дашборда, сигнал при входе в зону.
+    """Уровни POC: рынок по фильтрам POC и дашборда, сигнал при входе в зону.
 
-    Явные ``POC_SYMBOLS`` сканируются всегда, остальные — по настройкам
-    панели «Все монеты» (оборот, исключения, Δ24ч, число монет). История и
-    состояние зоны лежат в ``data/poc_history.sqlite``, поэтому повторные
-    сканы быстрые — качается только хвост.
+    Явные ``POC_SYMBOLS`` сканируются всегда. Мин./макс. оборот 24ч —
+    из ``bot_screener_yrovni/.env``; исключения, макс. цена, Δ24ч и число
+    монет — из панели «Все монеты». История и состояние зоны лежат в
+    ``data/poc_history.sqlite``, поэтому повторные сканы быстрые — качается
+    только хвост.
     """
     env = _env(spec)
     env_file = PROJECT_ROOT / "bot_screener_yrovni" / ".env"
