@@ -367,3 +367,16 @@ uv run pytest
 | API | `GET /api/watchlist` (живые price/change_24h_pct/turnover_24h/atr_pct), `POST /api/watchlist/{add,update,remove}` |
 | Вкладка | нижний ряд вкладок (первая после `.tabs-break`); обновление при открытии и раз в ~55 с, пока активна |
 | Тесты | `tests/test_watchlist.py`; на момент записи `pytest` 860 passed |
+
+## Дашборд — поведение по умолчанию (запомнить, с 2026-12-24)
+
+| Что | Как |
+|-----|-----|
+| Монеты робота | `get_robot_symbols`: явная запись в `robot_coins.json` **авторитетна** — пустой список не откатывается на `SYMBOL_LIST` из `.env` (фикс «монеты возвращаются после удаления»). Сид из `.env` — только если робота нет в файле |
+| Автоскан | при старте всё в **manual** (Автоскан выкл): `AutoScanConfig.defaults()` больше не тянет legacy `scan_mode.json`/`impulse_mode.json`; текущее состояние читается из `auto_scan.json` |
+| Топ-10 | `TOP10_COINS` в `dashboard/screener_settings.py` (`BTC,ETH,BNB,SOL,XRP,DOGE,ADA,AVAX,DOT,LINK`) — дефолт `EXCLUDE_SYMBOLS` во всех вкладках, в `AllCoinsSettings`, fallback `adapters._universe` и `index.html` (`TOP10_EXCLUDE`) |
+| Время сигналов | везде виден момент/свежесть: combo — `fmtClock`, таблицы — колонка «Найдено/Проверено (МСК)»; `/api/poc-levels` отдаёт `checked_at` |
+| Кнопки | очистка/удаление/закрытие применяются **сразу**, без `confirm`; единственный оставшийся `confirm` — запуск робота на реальные деньги |
+
+- Тесты: `tests/test_robots_multi.py` (пустой список авторитетен), `tests/test_auto_scan.py` (дефолт все manual).
+- Проверки на момент записи: `pytest` 863 passed, ruff чисто (mypy — только старые ошибки в `hold_status.py`).

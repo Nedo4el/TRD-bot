@@ -268,7 +268,9 @@ async def api_poc_levels(request: Request) -> JSONResponse:
         return JSONResponse(
             {"ok": False, "error": str(exc), "rows": []}, status_code=503
         )
-    return JSONResponse({"ok": True, "rows": rows}, headers=_NO_CACHE)
+    return JSONResponse(
+        {"ok": True, "rows": rows, "checked_at": now_iso()}, headers=_NO_CACHE
+    )
 
 
 async def api_poc_confirm(request: Request) -> JSONResponse:

@@ -70,11 +70,15 @@ async def _wait_until(predicate: Any, timeout: float = 2.0) -> None:
     await asyncio.wait_for(poll(), timeout=timeout)
 
 
-def test_auto_scan_defaults_follow_legacy_modes(files: Path) -> None:
+def test_auto_scan_defaults_all_manual(files: Path) -> None:
     AutoScanConfig.defaults().save()
 
-    assert AutoScanConfig.load().get("trend") == AutoScanSettings()
-    assert AutoScanConfig.load().get("yrovni").mode == "manual"
+    loaded = AutoScanConfig.load()
+    assert loaded.get("trend") == AutoScanSettings()
+    assert loaded.get("yrovni").mode == "manual"
+    # «Импульс» больше не подхватывает авто из legacy-файла при старте.
+    assert loaded.get("impulse").mode == "manual"
+    assert loaded.get("impulse").interval_sec == 600
 
 
 def test_auto_scan_round_trip_and_validation(files: Path) -> None:

@@ -19,7 +19,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from dashboard.robot_coins import RobotCoins, normalize_symbols
+from dashboard.robot_coins import RobotCoins, normalize_symbols, symbol_from_env
 
 logger = logging.getLogger(__name__)
 
@@ -134,13 +134,19 @@ def _env_symbol_list(robot_name: str) -> list[str]:
 
 
 def get_robot_symbols(robot_name: str) -> list[str]:
-    """Список торгуемых монет робота."""
-    symbols = RobotCoins.load().symbols_for(robot_name)
-    if symbols:
-        return symbols
+    """Список торгуемых монет робота.
+
+    Явная запись в ``robot_coins.json`` авторитетна: пустой список остаётся
+    пустым, а не откатывается на ``SYMBOL_LIST`` из ``.env``. Откат на ``.env``
+    происходит только когда робота нет в файле (нет явного выбора).
+    """
+    coins = RobotCoins.load()
+    if robot_name in coins.robots:
+        return list(coins.symbols_for(robot_name))
     if is_multi_symbol(robot_name):
         return _env_symbol_list(robot_name)
-    return symbols
+    seed = symbol_from_env(robot_name)
+    return [seed] if seed else []
 
 
 def _read_procs(robot_name: str) -> dict[str, int]:

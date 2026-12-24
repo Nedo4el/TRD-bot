@@ -23,18 +23,35 @@ def test_available_robots_include_ui_robots() -> None:
     assert "robot_tape" in names
 
 
-def test_multi_symbols_fall_back_to_env_list(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(robots.RobotCoins, "symbols_for", lambda self, name: [])
+def test_multi_symbols_fall_back_to_env_list_when_absent(monkeypatch):
+    # Робота нет в файле монет → мульти-робот берёт SYMBOL_LIST из .env.
     monkeypatch.setattr(
-        robots,
-        "_env_symbol_list",
-        lambda name: ["AVAXUSDT", "DOGEUSDT"],
+        robots.RobotCoins, "load",
+        classmethod(lambda cls: robots.RobotCoins()),
+    )
+    monkeypatch.setattr(
+        robots, "_env_symbol_list", lambda name: ["AVAXUSDT", "DOGEUSDT"],
     )
 
     assert robots.get_robot_symbols("robot_fast01") == ["AVAXUSDT", "DOGEUSDT"]
+    # robot_grid1 не мульти-робот и без SYMBOL в .env — пусто.
     assert robots.get_robot_symbols("robot_grid1") == []
+
+
+def test_explicit_empty_list_stays_empty(monkeypatch):
+    # Явно пустой список в robot_coins.json авторитетен:
+    # не восстанавливается из SYMBOL_LIST в .env (фикс возвращения монет).
+    monkeypatch.setattr(
+        robots.RobotCoins, "load",
+        classmethod(
+            lambda cls: robots.RobotCoins(robots={"robot_fast01": []})
+        ),
+    )
+    monkeypatch.setattr(
+        robots, "_env_symbol_list", lambda name: ["AVAXUSDT", "DOGEUSDT"],
+    )
+
+    assert robots.get_robot_symbols("robot_fast01") == []
 
 
 def test_multi_status_maps_every_symbol_to_pid(

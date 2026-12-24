@@ -14,8 +14,6 @@ from typing import Any
 
 from core.logger import get_logger
 from dashboard.config import ALL_SCREENERS, DATA_DIR
-from dashboard.impulse_mode import ImpulseModeSettings
-from dashboard.scan_mode import ScanModeSettings
 
 logger = get_logger(__name__)
 
@@ -68,12 +66,14 @@ class AutoScanConfig:
 
     @classmethod
     def defaults(cls) -> AutoScanConfig:
-        """Настройки по умолчанию; POC и «Импульс» берут прежние файлы."""
+        """Настройки по умолчанию: везде ручной режим, автоскан выключен.
+
+        Legacy-файлы ``scan_mode.json`` / ``impulse_mode.json`` больше не
+        подхватываются автоматически, чтобы при запуске дашборда ничего не
+        сканировалось самопроизвольно. Явный выбор пользователя хранится в
+        ``auto_scan.json`` и читается ``load()``.
+        """
         items = {name: AutoScanSettings() for name in ALL_SCREENERS}
-        scan = ScanModeSettings.load()
-        items["yrovni"] = AutoScanSettings(scan.mode, scan.interval_sec)
-        impulse = ImpulseModeSettings.load()
-        items["impulse"] = AutoScanSettings(impulse.mode, impulse.interval_sec)
         return cls(items)
 
     @classmethod

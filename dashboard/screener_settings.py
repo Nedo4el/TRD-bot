@@ -25,6 +25,22 @@ _ENV_LINE = re.compile(
 _SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,24}$")
 _MAX_TEXT = 300
 
+# Топ-10 ликвидных монет по умолчанию исключаются из сканирования вкладок,
+# чтобы не забивать результаты अत्यвно популярными парами.
+TOP10_COINS = (
+    "BTCUSDT",
+    "ETHUSDT",
+    "BNBUSDT",
+    "SOLUSDT",
+    "XRPUSDT",
+    "DOGEUSDT",
+    "ADAUSDT",
+    "AVAXUSDT",
+    "DOTUSDT",
+    "LINKUSDT",
+)
+TOP10_COINS_STR = ",".join(TOP10_COINS)
+
 
 @dataclass(frozen=True, slots=True)
 class EnvField:
@@ -99,7 +115,7 @@ _COMMON_COINS = (
         "EXCLUDE_SYMBOLS",
         "Исключить монеты (через запятую)",
         "names",
-        "BTCUSDT,ETHUSDT",
+        TOP10_COINS_STR,
     ),
 )
 
@@ -145,9 +161,9 @@ def _coins(
 
 # Поля в том порядке, в котором они показываются в панели.
 SCREENER_FIELDS: dict[str, tuple[EnvField, ...]] = {
-    "impulse": _coins("30000000", "0", "BTCUSDT,ETHUSDT"),
+    "impulse": _coins("30000000", "0", TOP10_COINS_STR),
     "krugloe": (
-        *_coins("3000000", "50", "BTCUSDT,ETHUSDT"),
+        *_coins("3000000", "50", TOP10_COINS_STR),
         EnvField("PROXIMITY_PCT", "Близость к уровню (%)", "number", "5", 0.01, 50),
         EnvField(
             "TIMEFRAME",
@@ -158,7 +174,7 @@ SCREENER_FIELDS: dict[str, tuple[EnvField, ...]] = {
         ),
     ),
     "trend": (
-        *_coins("30000000", "0", "BTCUSDT,ETHUSDT"),
+        *_coins("30000000", "0", TOP10_COINS_STR),
         EnvField(
             "TIMEFRAME", "Таймфрейм", "timeframe", "5", choices=_TIMEFRAME_CHOICES
         ),
@@ -177,7 +193,7 @@ SCREENER_FIELDS: dict[str, tuple[EnvField, ...]] = {
         EnvField("LOOKBACK_BARS", "Свечей для анализа", "int", "300", 50, 2000),
     ),
     "flat": (
-        *_coins("30000000", "0", "BTCUSDT,ETHUSDT"),
+        *_coins("30000000", "0", TOP10_COINS_STR),
         EnvField("POC_WINDOW_MIN", "Окно POC (мин)", "number", "30", 5, 1440),
         EnvField("VALUE_AREA_PCT", "Value Area (0–1)", "number", "0.7", 0.1, 1),
         EnvField("ADX_PERIOD", "Период ADX", "int", "14", 2, 200),
@@ -188,7 +204,7 @@ SCREENER_FIELDS: dict[str, tuple[EnvField, ...]] = {
         EnvField("TP_OFFSET_PCT", "TP2 ближе к POC (0–1)", "number", "0.01", 0, 0.5),
     ),
     "extremes": (
-        *_coins("10000000", "0", "BTCUSDT,ETHUSDT"),
+        *_coins("10000000", "0", TOP10_COINS_STR),
         EnvField(
             "TIMEFRAME",
             "Таймфрейм истории",
@@ -202,7 +218,7 @@ SCREENER_FIELDS: dict[str, tuple[EnvField, ...]] = {
         EnvField("MIN_HISTORY_CANDLES", "Мин. свечей истории", "int", "30", 2, 5000),
     ),
     "streak": (
-        *_coins("10000000", "0", "BTCUSDT,ETHUSDT"),
+        *_coins("10000000", "0", TOP10_COINS_STR),
         EnvField("TIMEFRAMES", "Таймфреймы (через запятую)", "csv", "1,5"),
         EnvField("MIN_STREAK", "Мин. серия свечей", "int", "4", 2, 50),
         EnvField("MIX_WINDOW", "Окно «почти серии»", "int", "7", 3, 50),
@@ -211,7 +227,7 @@ SCREENER_FIELDS: dict[str, tuple[EnvField, ...]] = {
         EnvField("LOOKBACK_BARS", "Свечей для анализа", "int", "50", 10, 1000),
     ),
     "pump": (
-        *_coins("1000000", "0.5", "BTCUSDT,ETHUSDT"),
+        *_coins("1000000", "0.5", TOP10_COINS_STR),
         EnvField(
             "TIMEFRAME",
             "Таймфрейм",

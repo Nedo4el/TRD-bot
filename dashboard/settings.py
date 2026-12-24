@@ -37,7 +37,12 @@ class AllCoinsSettings:
     max_symbols: int = 100
     price_filter_enabled: bool = True
     max_price_usd: float = 10_000.0
-    exclude_symbols: list[str] = field(default_factory=lambda: ["BTCUSDT", "ETHUSDT"])
+    exclude_symbols: list[str] = field(
+        default_factory=lambda: [
+            "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT",
+            "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "DOTUSDT", "LINKUSDT",
+        ]
+    )
     min_abs_change_24h: float = 0.0
     volume_trend: str = "all"
     sort_mode: str = "atr_desc"

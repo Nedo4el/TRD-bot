@@ -693,7 +693,7 @@
         </div>
         <div class="sp-field">
           <label>Исключить (через запятую)</label>
-          <input type="text" id="spExclude" value="BTCUSDT, ETHUSDT" />
+          <input type="text" id="spExclude" value="BTCUSDT,ETHUSDT,BNBUSDT,SOLUSDT,XRPUSDT,DOGEUSDT,ADAUSDT,AVAXUSDT,DOTUSDT,LINKUSDT" />
         </div>
       </div>
       <div class="sp-actions">
@@ -1219,7 +1219,7 @@
           <tr>
             <th>Монета</th><th>Направление</th><th>Уровень POC</th>
             <th>Цена</th><th>До уровня</th><th>В зоне</th><th>Окна</th>
-            <th>Объём</th><th>Уровней</th><th>В наблюдение</th>
+            <th>Объём</th><th>Уровней</th><th>Проверено (МСК)</th><th>В наблюдение</th>
           </tr>
         </thead>
         <tbody id="pocScreenerBody">
@@ -2128,6 +2128,10 @@ const SCREENER_NAMES = [
   "extremes", "streak", "pump", "yrovni",
 ];
 
+// Топ-10 монет по умолчанию исключаются из сканирования всех вкладок.
+const TOP10_EXCLUDE =
+  "BTCUSDT,ETHUSDT,BNBUSDT,SOLUSDT,XRPUSDT,DOGEUSDT,ADAUSDT,AVAXUSDT,DOTUSDT,LINKUSDT";
+
 function contentId(name) {
   return "content" + name.charAt(0).toUpperCase() + name.slice(1);
 }
@@ -2357,8 +2361,6 @@ async function clearSignals(name) {
     await clearPocSignals();
     return;
   }
-  const label = name === "all" ? "со всех скринеров" : `скринера «${name}»`;
-  if (!confirm(`Удалить сигналы ${label}? Закреплённые останутся.`)) return;
   try {
     const body = { keep_pinned: true };
     if (name !== "all") body.screener = name;
@@ -2392,7 +2394,7 @@ async function loadSettings() {
     $("spVolTrend").value = s.volume_trend || "all";
     $("spSort").value = s.sort_mode || "atr_desc";
     $("spInterval").value = String(s.interval_sec || 60);
-    $("spExclude").value = (s.exclude_symbols || ["BTCUSDT", "ETHUSDT"]).join(", ");
+    $("spExclude").value = (s.exclude_symbols || TOP10_EXCLUDE.split(",")).join(", ");
   } catch { /* ignore */ }
 }
 
@@ -2445,7 +2447,7 @@ function resetSettings() {
   $("spVolTrend").value = "all";
   $("spSort").value = "atr_desc";
   $("spInterval").value = "60";
-  $("spExclude").value = "BTCUSDT, ETHUSDT";
+  $("spExclude").value = TOP10_EXCLUDE;
 }
 
 const SETTINGS_PANELS = {
@@ -3610,7 +3612,6 @@ async function stopRobot(name) {
 }
 
 async function stopAllRobots() {
-  if (!confirm("Остановить все роботы?")) return;
   try {
     const res = await fetch("/api/robots/stop-all", { method: "POST" });
     const data = await res.json();
@@ -3716,7 +3717,6 @@ function renderPositions(data) {
 
 async function closePositionManual(robot, symbol, pct) {
   const what = pct >= 100 ? "всю позицию" : `${pct}% позиции`;
-  if (!confirm(`${symbol} (${robot}): закрыть ${what} по рынку?`)) return;
   try {
     const res = await fetch("/api/positions/close", {
       method: "POST",
@@ -4764,7 +4764,6 @@ async function updateWatchNote(symbol, note) {
 }
 
 async function removeWatchSymbol(symbol) {
-  if (!confirm(`Удалить ${symbol} из списка наблюдения?`)) return;
   try {
     const res = await fetch("/api/watchlist/remove", {
       method: "POST",
@@ -5052,7 +5051,6 @@ function renderStatTable(trades) {
 $("statRefresh").addEventListener("click", loadStats);
 
 async function clearTradeHistory() {
-  if (!confirm("Удалить всю историю сделок? Действие необратимо.")) return;
   try {
     const res = await fetch("/api/robots/statistics/clear", { method: "POST" });
     const data = await res.json();
@@ -5211,16 +5209,17 @@ async function loadPocLevels() {
     const res = await fetch("/api/poc-levels", { cache: "no-store" });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
-    renderPocLevels(data.rows || []);
+    renderPocLevels(data.rows || [], data.checked_at);
   } catch (err) {
     body.innerHTML =
-      `<tr><td colspan="9" class="empty">Ошибка: ${esc(err.message)}</td></tr>`;
+      `<tr><td colspan="11" class="empty">Ошибка: ${esc(err.message)}</td></tr>`;
   }
 }
 
-function renderPocLevels(rows) {
+function renderPocLevels(rows, checkedAt) {
   const body = $("pocScreenerBody");
   if (!body) return;
+  const checkedText = fmtClock(checkedAt);
   const html = rows.map((row) => {
     const side = esc(row.side || "NEUTRAL");
     const dist = (Number(row.distance_pct || 0) * 100).toFixed(2) + "%";
@@ -5237,11 +5236,12 @@ function renderPocLevels(rows) {
       <td class="muted" style="font-size:12px">${esc(row.windows || "")}</td>
       <td>${fmtTurnover(row.volume)}</td>
       <td>${row.levels ?? "—"}</td>
+      <td class="time">${checkedText}</td>
       <td><button class="sig-watch" data-watch-symbol="${esc(row.symbol)}" title="В список наблюдения">⚑</button></td>
     </tr>`;
   }).join("");
   body.innerHTML = html ||
-    `<tr><td colspan="10" class="empty">Уровней нет — зайдите позже или нажмите «Сканировать».</td></tr>`;
+    `<tr><td colspan="11" class="empty">Уровней нет — зайдите позже или нажмите «Сканировать».</td></tr>`;
 }
 
 async function togglePocPin(signalId, isPinned) {
@@ -5259,7 +5259,6 @@ async function togglePocPin(signalId, isPinned) {
 }
 
 async function deletePocSignal(signalId) {
-  if (!confirm("Удалить этот POC-сигнал?")) return;
   try {
     const res = await fetch("/api/poc-signals/delete", {
       method: "POST",
@@ -5304,7 +5303,6 @@ async function confirmPocSignal(signalId, symbol) {
 }
 
 async function clearPocSignals() {
-  if (!confirm("Удалить все POC-сигналы? Закреплённые останутся.")) return;
   try {
     const res = await fetch("/api/poc-signals/clear", {
       method: "POST",
@@ -5395,7 +5393,6 @@ async function toggleTrendPin(screener, symbol) {
 }
 
 async function deleteTrendSignal(screener, symbol) {
-  if (!confirm("Удалить этот тренд-сигнал?")) return;
   try {
     const res = await fetch("/api/signals/delete", {
       method: "POST",
@@ -5410,7 +5407,6 @@ async function deleteTrendSignal(screener, symbol) {
 }
 
 async function clearTrendSignals() {
-  if (!confirm("Удалить все тренд-сигналы? Закреплённые останутся.")) return;
   try {
     const res = await fetch("/api/signals/clear", {
       method: "POST",
@@ -5515,7 +5511,6 @@ async function toggleLevelsPin(screener, symbol, pinned) {
 }
 
 async function deleteLevelsSignal(screener, symbol) {
-  if (!confirm("Удалить этот сигнал?")) return;
   try {
     const res = await fetch("/api/signals/delete", {
       method: "POST",

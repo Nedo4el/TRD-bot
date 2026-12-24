@@ -85,7 +85,15 @@ async def _universe(
     """Отфильтровать пары по обороту и обрезать до лимита."""
     min_turnover = env.number("MIN_TURNOVER_24H", default_turnover)
     max_turnover = env.number("MAX_TURNOVER_24H", 0.0)
-    exclude = set(env.names("EXCLUDE_SYMBOLS", ("BTCUSDT", "ETHUSDT")))
+    exclude = set(
+        env.names(
+            "EXCLUDE_SYMBOLS",
+            (
+                "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT",
+                "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "DOTUSDT", "LINKUSDT",
+            ),
+        )
+    )
     filtered = await fetcher.get_filtered_symbols(min_turnover, max_turnover)
     return [(sym, tv) for sym, tv in filtered if sym not in exclude][: spec.max_symbols]
 
