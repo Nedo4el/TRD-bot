@@ -83,6 +83,7 @@ class Scheduler:
         ] = ImpulseModeSettings.load,
         clock: Callable[[], float] = time.monotonic,
         auto_scan_loader: Callable[[], AutoScanConfig] | None = None,
+        alerts: Any | None = None,
     ) -> None:
         self._specs = specs
         self._store = store
@@ -92,6 +93,7 @@ class Scheduler:
         self._impulse_mode_loader = impulse_mode_loader
         self._auto_scan_loader = auto_scan_loader
         self._clock = clock
+        self._alerts = alerts
         self._semaphore = asyncio.Semaphore(config.concurrency)
         self._events = {spec.name: asyncio.Event() for spec in specs}
         self._tasks: list[asyncio.Task[None]] = []
@@ -99,6 +101,7 @@ class Scheduler:
         self._auto_task: asyncio.Task[None] | None = None
         self._impulse_auto_task: asyncio.Task[None] | None = None
         self._auto_scan_task: asyncio.Task[None] | None = None
+        self._alerts_task: asyncio.Task[None] | None = None
         self._last_auto = 0.0
         self._last_impulse_auto = 0.0
         self._last_auto_scans: dict[str, float] = {}
@@ -112,6 +115,8 @@ class Scheduler:
         self._impulse_auto_task = asyncio.create_task(self._impulse_auto_loop())
         if self._auto_scan_loader is not None:
             self._auto_scan_task = asyncio.create_task(self._auto_scan_loop())
+        if self._alerts is not None:
+            self._alerts_task = asyncio.create_task(self._alerts_loop())
 
     async def stop(self) -> None:
         """Остановить фоновые задачи."""
@@ -125,6 +130,8 @@ class Scheduler:
             tasks.append(self._impulse_auto_task)
         if self._auto_scan_task is not None:
             tasks.append(self._auto_scan_task)
+        if self._alerts_task is not None:
+            tasks.append(self._alerts_task)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -191,6 +198,25 @@ class Scheduler:
                     )
                     await self.trigger(name)
             await asyncio.sleep(self._poll_sec)
+
+    async def _alerts_loop(self) -> None:
+        """Периодическая проверка правил алертов."""
+        if self._alerts is None:
+            return
+        while not self._stopping:
+            try:
+                settings = self._alerts.store.settings
+                if settings.enabled:
+                    await self._alerts.check()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Алерты: ошибка фоновой проверки")
+            try:
+                poll = max(5, int(self._alerts.store.settings.poll_sec))
+            except Exception:  # noqa: BLE001 — защита от битых настроек
+                poll = 30
+            await asyncio.sleep(poll)
 
     def cancel(self, name: str) -> bool:
         """Остановить текущий прогон скринера (False — он не сканирует)."""

@@ -22,6 +22,7 @@ from starlette.routing import Route
 
 from dashboard import alt_scanners, tiger
 from dashboard import volatility as volatility_scan
+from dashboard.alerts import AlertManager
 from dashboard.auto_scan import (
     INTERVALS as AUTO_INTERVALS,
 )
@@ -79,14 +80,16 @@ async def lifespan(app: Starlette) -> AsyncIterator[None]:
     specs = config.resolved_specs()
     store = SignalStore(specs)
     poc_signals = PocSignalStore()
+    trade_store = TradeStore()
+    alerts = AlertManager()
     scheduler = Scheduler(
         specs,
         store,
         config,
         poc_signals,
         auto_scan_loader=AutoScanConfig.load,
+        alerts=alerts,
     )
-    trade_store = TradeStore()
     watchlist = WatchlistStore()
     watchlist.sync_pinned(store.snapshot().get("signals", []))
     watchlist.sync_pinned(poc_signals.snapshot().get("signals", []), "poc")
@@ -97,6 +100,7 @@ async def lifespan(app: Starlette) -> AsyncIterator[None]:
     app.state.symbols_cache = SymbolsCache()
     app.state.poc_signals = poc_signals
     app.state.watchlist = watchlist
+    app.state.alerts = alerts
     scheduler.start()
     try:
         yield
@@ -1291,6 +1295,95 @@ async def api_watchlist_remove(request: Request) -> JSONResponse:
     return JSONResponse({"ok": True}, headers=_NO_CACHE)
 
 
+async def api_alerts(request: Request) -> JSONResponse:
+    """Правила, настройки и история алертов."""
+    manager: AlertManager = request.app.state.alerts
+    return JSONResponse(manager.payload(), headers=_NO_CACHE)
+
+
+async def api_alerts_settings_post(request: Request) -> JSONResponse:
+    """Сохранить общие настройки алертов."""
+    body = await _json_object(request)
+    if body is None:
+        return _watchlist_error("JSON object required")
+    manager: AlertManager = request.app.state.alerts
+    try:
+        manager.store.update_settings(body)
+    except ValueError as exc:
+        return _watchlist_error(str(exc))
+    return JSONResponse(manager.payload(), headers=_NO_CACHE)
+
+
+async def api_alerts_add(request: Request) -> JSONResponse:
+    """Добавить правило алерта."""
+    body = await _json_object(request)
+    if body is None:
+        return _watchlist_error("JSON object required")
+    manager: AlertManager = request.app.state.alerts
+    try:
+        manager.store.add_rule(body)
+    except ValueError as exc:
+        return _watchlist_error(str(exc))
+    return JSONResponse(manager.payload(), headers=_NO_CACHE)
+
+
+async def api_alerts_update(request: Request) -> JSONResponse:
+    """Изменить правило: {id, ...поля}."""
+    body = await _json_object(request)
+    if body is None:
+        return _watchlist_error("JSON object required")
+    rule_id = str(body.get("id", "")).strip()
+    if not rule_id:
+        return _watchlist_error("id обязателен")
+    manager: AlertManager = request.app.state.alerts
+    fields = {key: value for key, value in body.items() if key != "id"}
+    try:
+        rule = manager.store.update_rule(rule_id, fields)
+    except ValueError as exc:
+        return _watchlist_error(str(exc))
+    if rule is None:
+        return _watchlist_error("правило не найдено", 404)
+    return JSONResponse(manager.payload(), headers=_NO_CACHE)
+
+
+async def api_alerts_delete(request: Request) -> JSONResponse:
+    """Удалить правило алерта: {id}."""
+    body = await _json_object(request)
+    if body is None:
+        return _watchlist_error("JSON object required")
+    rule_id = str(body.get("id", "")).strip()
+    if not rule_id:
+        return _watchlist_error("id обязателен")
+    manager: AlertManager = request.app.state.alerts
+    if not manager.store.remove_rule(rule_id):
+        return _watchlist_error("правило не найдено", 404)
+    return JSONResponse(manager.payload(), headers=_NO_CACHE)
+
+
+async def api_alerts_check(request: Request) -> JSONResponse:
+    """Проверить правила сейчас (ручная кнопка в дашборде)."""
+    manager: AlertManager = request.app.state.alerts
+    try:
+        new_events = await manager.check(force=True)
+    except Exception as exc:  # noqa: BLE001 — сеть/БД не должны ронять UI
+        logger.warning("Проверка алертов не удалась: %s", exc)
+        return JSONResponse(
+            {"ok": False, "error": str(exc)}, status_code=503
+        )
+    payload = manager.payload()
+    payload["new_events"] = new_events
+    return JSONResponse(payload, headers=_NO_CACHE)
+
+
+async def api_alerts_test(request: Request) -> JSONResponse:
+    """Отправить тестовое сообщение в Telegram."""
+    manager: AlertManager = request.app.state.alerts
+    ok, message = await manager.test_telegram()
+    if not ok:
+        return _watchlist_error(message, 400)
+    return JSONResponse({"ok": True, "message": message}, headers=_NO_CACHE)
+
+
 def create_app() -> Starlette:
     """Собрать ASGI-приложение."""
     routes = [
@@ -1328,6 +1421,17 @@ def create_app() -> Starlette:
         Route("/api/watchlist/add", api_watchlist_add, methods=["POST"]),
         Route("/api/watchlist/update", api_watchlist_update, methods=["POST"]),
         Route("/api/watchlist/remove", api_watchlist_remove, methods=["POST"]),
+        Route("/api/alerts", api_alerts),
+        Route(
+            "/api/alerts/settings",
+            api_alerts_settings_post,
+            methods=["POST"],
+        ),
+        Route("/api/alerts/add", api_alerts_add, methods=["POST"]),
+        Route("/api/alerts/update", api_alerts_update, methods=["POST"]),
+        Route("/api/alerts/delete", api_alerts_delete, methods=["POST"]),
+        Route("/api/alerts/check", api_alerts_check, methods=["POST"]),
+        Route("/api/alerts/test", api_alerts_test, methods=["POST"]),
         Route("/api/scanners", api_scanners_list),
         Route("/api/scanners/{name}", api_alt_scanner),
         Route("/api/scanners/{name}/start", api_alt_scanner_start, methods=["POST"]),
