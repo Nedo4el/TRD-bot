@@ -543,11 +543,15 @@ def format_event_message(event: dict[str, Any]) -> str:
     """Текст Telegram-уведомления по событию алерта."""
     title = LEVEL_TITLES.get(str(event.get("level_type")), "уровень")
     lines = [
-        f"🔔 {event.get('symbol')} приблизилась к {title} "
-        f"{float(event.get('level', 0)):.8g}",
-        f"Цена: {float(event.get('price', 0)):.8g} · "
-        f"отклонение {float(event.get('distance_pct', 0)):.2f}% "
-        f"(порог {float(event.get('threshold_pct', 0)):.2f}%)",
+        (
+            f"🔔 {event.get('symbol')} приблизилась к {title} "
+            f"{float(event.get('level', 0)):.8g}"
+        ),
+        (
+            f"Цена: {float(event.get('price', 0)):.8g} · "
+            f"отклонение {float(event.get('distance_pct', 0)):.2f}% "
+            f"(порог {float(event.get('threshold_pct', 0)):.2f}%)"
+        ),
     ]
     if event.get("note"):
         lines.append(f"Заметка: {event['note']}")
@@ -627,11 +631,11 @@ class AlertManager:
             for ticker in tickers:
                 symbol = str(ticker.get("symbol", "")).upper()
                 try:
-                    price = float(ticker.get("lastPrice") or 0)
+                    last_price = float(ticker.get("lastPrice") or 0)
                 except (TypeError, ValueError):
                     continue
-                if symbol and price > 0:
-                    prices[symbol] = price
+                if symbol and last_price > 0:
+                    prices[symbol] = last_price
 
             levels = await self._resolve_levels(rules, prices, client)
             atrs: dict[str, float | None] = {}
@@ -850,8 +854,10 @@ class AlertManager:
         if not getattr(sender, "enabled", False):
             return (
                 False,
-                "Telegram не настроен: нужны TELEGRAM_BOT_TOKEN и "
-                "TELEGRAM_CHAT_ID",
+                (
+                    "Telegram не настроен: нужны TELEGRAM_BOT_TOKEN и "
+                    "TELEGRAM_CHAT_ID"
+                ),
             )
         try:
             await sender.notify(

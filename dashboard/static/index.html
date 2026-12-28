@@ -398,6 +398,16 @@
       display: inline-block; width: 10px; height: 10px;
       border-radius: 50%; margin-right: 6px; vertical-align: middle;
     }
+    .alerts-panel { display: block; }
+    .alerts-panel.sp-compact .sp-grid { margin-bottom: 2px; }
+    .al-disabled td { opacity: .55; }
+    .al-badge {
+      display: inline-block; padding: 1px 6px; border-radius: 999px;
+      border: 1px solid var(--border); font-size: 11px; color: var(--muted);
+    }
+    .al-badge.on { color: var(--green); border-color: rgba(46, 204, 113, .45); }
+    .al-badge.off { color: var(--muted); }
+    .al-toggle, .al-del { padding: 2px 7px; font-size: 11px; }
     .atr-val { font-weight: 700; }
     .atr-val.high { color: var(--yellow); } .atr-val.mid { color: var(--blue); }
     .atr-val.low { color: var(--muted); }
@@ -584,6 +594,7 @@
       <button class="tab-btn" data-tab="algobigg">AlgoBigg</button>
       <div class="tabs-break" aria-hidden="true"></div>
       <button class="tab-btn" data-tab="watchlist">Список наблюдения</button>
+      <button class="tab-btn" data-tab="alerts">Алерты</button>
       <button class="tab-btn" data-tab="fast01">Fast01</button>
       <button class="tab-btn" data-tab="grid1">GRID1</button>
       <button class="tab-btn" data-tab="tape">TapeScalper</button>
@@ -797,6 +808,150 @@
       ⭐ в любом скринере автоматически добавляет монету сюда. Флажок — клик по цветной точке
       (повторный клик снимает), комментарий сохраняется по Enter или уходу с поля.
       Кнопка «⚑» в таблицах сигналов добавляет монету вручную.
+    </div>
+  </div>
+
+  <!-- ==================== АЛЕРТЫ ==================== -->
+  <div class="tab-content" id="contentAlerts" data-tab="alerts">
+    <h2>Алерты POC и уровней</h2>
+    <div class="scr-bar">
+      <button class="primary" id="alCheck">Проверить сейчас</button>
+      <button id="alRefresh">Обновить</button>
+      <button id="alTest">Тест Telegram</button>
+      <span class="muted scr-meta" id="alMeta">—</span>
+    </div>
+
+    <div class="settings-panel show alerts-panel">
+      <h3><span class="dot"></span> Настройки наблюдения</h3>
+      <div class="sp-grid">
+        <label class="sp-field sp-bool">
+          <input type="checkbox" id="alEnabled" />
+          <span>Наблюдение включено</span>
+        </label>
+        <label class="sp-field sp-bool">
+          <input type="checkbox" id="alSendTelegram" />
+          <span>Отправлять в Telegram</span>
+        </label>
+        <label class="sp-field sp-bool">
+          <input type="checkbox" id="alQuietOn" />
+          <span>Тихие часы (МСК)</span>
+        </label>
+        <div class="sp-field">
+          <label>Интервал проверки (сек)</label>
+          <input type="number" id="alPollSec" min="10" max="600" step="5" />
+        </div>
+        <div class="sp-field">
+          <label>Порог по умолчанию (%)</label>
+          <input type="number" id="alDefThreshold" min="0.01" max="50" step="0.1" />
+        </div>
+        <div class="sp-field">
+          <label>Cooldown по умолчанию (мин)</label>
+          <input type="number" id="alDefCooldown" min="0" max="10080" step="5" />
+        </div>
+        <div class="sp-field">
+          <label>Тихие часы: с (МСК)</label>
+          <input type="text" id="alQuietFrom" placeholder="23:00" />
+        </div>
+        <div class="sp-field">
+          <label>Тихие часы: до (МСК)</label>
+          <input type="text" id="alQuietTo" placeholder="07:00" />
+        </div>
+      </div>
+      <div class="sp-actions">
+        <button class="primary" id="alSaveSettings">Сохранить настройки</button>
+      </div>
+    </div>
+
+    <div class="settings-panel show alerts-panel">
+      <h3><span class="dot"></span> Новое правило</h3>
+      <div class="sp-grid">
+        <div class="sp-field">
+          <label>Монета (BTC или BTCUSDT)</label>
+          <input type="text" id="alSymbol" placeholder="BTCUSDT" />
+        </div>
+        <div class="sp-field">
+          <label>Тип уровня</label>
+          <select id="alLevelType">
+            <option value="poc">POC (ближайший подтверждённый)</option>
+            <option value="manual">Ручной уровень</option>
+            <option value="round">Круглое число</option>
+          </select>
+        </div>
+        <div class="sp-field">
+          <label>Цена уровня (для ручного)</label>
+          <input type="text" id="alPrice" inputmode="decimal" placeholder="0" />
+        </div>
+        <div class="sp-field">
+          <label>Направление подхода</label>
+          <select id="alDirection">
+            <option value="any">Любой подход</option>
+            <option value="above">Сверху (цена выше)</option>
+            <option value="below">Снизу (цена ниже)</option>
+          </select>
+        </div>
+        <div class="sp-field">
+          <label>Тип порога</label>
+          <select id="alThresholdMode">
+            <option value="pct">% от уровня</option>
+            <option value="atr">ATR ×</option>
+          </select>
+        </div>
+        <div class="sp-field">
+          <label>Значение порога</label>
+          <input type="text" id="alThreshold" inputmode="decimal" placeholder="1.0" />
+        </div>
+        <div class="sp-field">
+          <label>Cooldown (мин)</label>
+          <input type="number" id="alCooldown" min="0" max="10080" step="5" placeholder="60" />
+        </div>
+        <label class="sp-field sp-bool">
+          <input type="checkbox" id="alOncePerDay" />
+          <span>Не чаще раза в день</span>
+        </label>
+        <div class="sp-field">
+          <label>Заметка</label>
+          <input type="text" id="alNote" maxlength="200" placeholder="например: жду отбой" />
+        </div>
+      </div>
+      <div class="sp-actions">
+        <button class="primary" id="alAdd">＋ Добавить правило</button>
+      </div>
+    </div>
+
+    <h3 style="margin: 16px 0 8px; font-size: 13px;">Правила</h3>
+    <div class="table-wrap" style="max-height: 42vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th><th>Уровень</th><th>Подход</th><th>Порог</th>
+            <th>Cooldown / день</th><th>Последний раз (МСК)</th>
+            <th>Заметка</th><th>Вкл</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="alRulesBody">
+          <tr><td colspan="9" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin: 16px 0 8px; font-size: 13px;">Последние срабатывания</h3>
+    <div class="table-wrap" style="max-height: 36vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Время (МСК)</th><th>Монета</th><th>Уровень</th><th>Цена</th>
+            <th>Отклонение</th><th>Telegram</th><th>Сообщение</th>
+          </tr>
+        </thead>
+        <tbody id="alEventsBody">
+          <tr><td colspan="7" class="empty">Загрузка…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="muted" style="margin-top: 6px; font-size: 12px;">
+      Алерт срабатывает при входе цены в зону порога вокруг уровня; повторно —
+      только после выхода из зоны и с учётом Cooldown. В тихие часы (МСК)
+      проверка не отправляет уведомления. Правила и история хранятся на диске.
     </div>
   </div>
 
@@ -4829,6 +4984,227 @@ document.addEventListener("click", (e) => {
   addWatchSymbol(btn.dataset.watchSymbol);
 }, true);
 
+// ==================== Алерты POC и уровней ====================
+let alertsData = {
+  settings: {}, rules: [], events: [], level_titles: {}, direction_titles: {},
+};
+
+function alChecked(id) {
+  const el = $(id);
+  return !!(el && el.checked);
+}
+
+async function alPost(url, body) {
+  const opts = { method: "POST" };
+  if (body !== undefined) {
+    opts.headers = { "Content-Type": "application/json" };
+    opts.body = JSON.stringify(body);
+  }
+  const res = await fetch(url, opts);
+  let data = {};
+  try { data = await res.json(); } catch (_) { data = {}; }
+  if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+  return data;
+}
+
+function renderAlertRules() {
+  const body = $("alRulesBody");
+  if (!body) return;
+  const rules = alertsData.rules || [];
+  if (!rules.length) {
+    body.innerHTML = '<tr><td colspan="9" class="empty">Правил пока нет — добавьте первое выше.</td></tr>';
+    return;
+  }
+  const levelTitles = alertsData.level_titles || {};
+  const dirTitles = alertsData.direction_titles || {};
+  body.innerHTML = rules.map((r) => {
+    const st = r.state || {};
+    const level = r.level_type === "manual" ? r.price : st.last_level;
+    const levelText = level ? fmtPrice(Number(level)) : "—";
+    const thr = r.threshold_mode === "atr"
+      ? `${r.threshold_value}× ATR` : `${r.threshold_value}%`;
+    const fired = st.last_fired_at ? fmtTime(st.last_fired_at) : "—";
+    const dist = st.last_distance_pct !== undefined && st.last_distance_pct !== null
+      ? ` <span class="muted" style="font-size:10px">(${Number(st.last_distance_pct).toFixed(2)}%)</span>` : "";
+    return `<tr class="${r.enabled ? "" : "al-disabled"}" data-al-id="${esc(r.id)}">
+      <td class="sym">${esc(r.symbol)}</td>
+      <td><span class="al-badge">${esc(levelTitles[r.level_type] || r.level_type)}</span>
+        ${levelText}${dist}</td>
+      <td>${esc(dirTitles[r.direction] || r.direction)}</td>
+      <td>${esc(thr)}</td>
+      <td>${Number(r.cooldown_min) || 0} мин${r.once_per_day ? " / 1 в день" : ""}</td>
+      <td class="time">${fired}</td>
+      <td>${esc(r.note || "")}</td>
+      <td><button class="al-toggle" data-al-toggle="${esc(r.id)}">${r.enabled ? "Вкл" : "Выкл"}</button></td>
+      <td><button class="al-del" data-al-del="${esc(r.id)}" title="Удалить правило">✕</button></td>
+    </tr>`;
+  }).join("");
+}
+
+function renderAlertEvents() {
+  const body = $("alEventsBody");
+  if (!body) return;
+  const events = alertsData.events || [];
+  if (!events.length) {
+    body.innerHTML = '<tr><td colspan="7" class="empty">Срабатываний пока не было.</td></tr>';
+    return;
+  }
+  const levelTitles = alertsData.level_titles || {};
+  body.innerHTML = events.map((e) => `<tr>
+    <td class="time">${fmtTime(e.ts)}</td>
+    <td class="sym">${esc(e.symbol)}</td>
+    <td>${esc(levelTitles[e.level_type] || e.level_type)} ${fmtPrice(Number(e.level))}</td>
+    <td>${fmtPrice(Number(e.price))}</td>
+    <td>${Number(e.distance_pct || 0).toFixed(2)}% / порог ${Number(e.threshold_pct || 0).toFixed(2)}%</td>
+    <td>${e.telegram ? '<span class="al-badge on">отправлено</span>' : '<span class="al-badge off">—</span>'}</td>
+    <td style="max-width:460px; white-space:pre-wrap; font-size:11px;">${esc(e.message || "")}</td>
+  </tr>`).join("");
+}
+
+function applyAlertsPayload(data) {
+  alertsData = data || {};
+  const s = alertsData.settings || {};
+  $("alEnabled").checked = s.enabled !== false;
+  $("alSendTelegram").checked = s.send_telegram !== false;
+  $("alQuietOn").checked = !!s.quiet_hours_enabled;
+  $("alPollSec").value = s.poll_sec ?? 30;
+  $("alDefThreshold").value = s.default_threshold_pct ?? 1;
+  $("alDefCooldown").value = s.default_cooldown_min ?? 60;
+  $("alQuietFrom").value = s.quiet_from || "23:00";
+  $("alQuietTo").value = s.quiet_to || "07:00";
+  if ($("alThreshold")) $("alThreshold").placeholder = String(s.default_threshold_pct ?? 1);
+  if ($("alCooldown")) $("alCooldown").placeholder = String(s.default_cooldown_min ?? 60);
+  renderAlertRules();
+  renderAlertEvents();
+  const count = (alertsData.rules || []).length;
+  const tg = alertsData.telegram_ready ? "Telegram готов" : "Telegram не настроен";
+  $("alMeta").textContent =
+    `правил: ${count} · ${tg} · проверено ${fmtTime(alertsData.updated_at)}`;
+}
+
+async function loadAlerts() {
+  $("alMeta").textContent = "загрузка…";
+  try {
+    const res = await fetch("/api/alerts", { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    applyAlertsPayload(data);
+  } catch (err) {
+    $("alMeta").textContent = "нет связи: " + err.message;
+    $("alRulesBody").innerHTML =
+      `<tr><td colspan="9" class="empty">Ошибка: ${esc(err.message)}</td></tr>`;
+  }
+}
+
+async function saveAlertSettings() {
+  try {
+    const data = await alPost("/api/alerts/settings", {
+      enabled: alChecked("alEnabled"),
+      send_telegram: alChecked("alSendTelegram"),
+      quiet_hours_enabled: alChecked("alQuietOn"),
+      poll_sec: $("alPollSec").value,
+      default_threshold_pct: $("alDefThreshold").value,
+      default_cooldown_min: $("alDefCooldown").value,
+      quiet_from: $("alQuietFrom").value.trim(),
+      quiet_to: $("alQuietTo").value.trim(),
+    });
+    applyAlertsPayload(data);
+    toast("Настройки алертов сохранены");
+  } catch (err) {
+    toast("Не удалось сохранить настройки: " + err.message, true);
+  }
+}
+
+async function addAlertRule() {
+  const symbol = $("alSymbol").value.trim();
+  if (!symbol) { toast("Укажите монету", true); return; }
+  const body = {
+    symbol,
+    level_type: $("alLevelType").value,
+    direction: $("alDirection").value,
+    threshold_mode: $("alThresholdMode").value,
+    once_per_day: alChecked("alOncePerDay"),
+    note: $("alNote").value.trim(),
+    enabled: true,
+  };
+  const price = $("alPrice").value.trim();
+  if (price !== "") body.price = price;
+  const threshold = $("alThreshold").value.trim();
+  if (threshold !== "") body.threshold_value = threshold;
+  const cooldown = $("alCooldown").value.trim();
+  if (cooldown !== "") body.cooldown_min = cooldown;
+  try {
+    const data = await alPost("/api/alerts/add", body);
+    applyAlertsPayload(data);
+    $("alSymbol").value = "";
+    $("alPrice").value = "";
+    $("alNote").value = "";
+    toast("Правило добавлено");
+  } catch (err) {
+    toast("Не удалось добавить правило: " + err.message, true);
+  }
+}
+
+async function toggleAlertRule(ruleId) {
+  const rule = (alertsData.rules || []).find((r) => r.id === ruleId);
+  if (!rule) return;
+  try {
+    const data = await alPost("/api/alerts/update", {
+      id: ruleId, enabled: !rule.enabled,
+    });
+    applyAlertsPayload(data);
+    toast(rule.enabled ? "Правило выключено" : "Правило включено");
+  } catch (err) {
+    toast("Не удалось изменить правило: " + err.message, true);
+  }
+}
+
+async function removeAlertRule(ruleId) {
+  try {
+    const data = await alPost("/api/alerts/delete", { id: ruleId });
+    applyAlertsPayload(data);
+    toast("Правило удалено");
+  } catch (err) {
+    toast("Не удалось удалить правило: " + err.message, true);
+  }
+}
+
+async function checkAlertsNow() {
+  $("alMeta").textContent = "проверка…";
+  try {
+    const data = await alPost("/api/alerts/check", {});
+    applyAlertsPayload(data);
+    const count = (data.new_events || []).length;
+    toast(count ? `Новых срабатываний: ${count}` : "Новых срабатываний нет");
+  } catch (err) {
+    $("alMeta").textContent = "ошибка проверки: " + err.message;
+    toast("Проверка не удалась: " + err.message, true);
+  }
+}
+
+async function testAlertTelegram() {
+  try {
+    const res = await fetch("/api/alerts/test", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    toast(data.message || "Тестовое сообщение отправлено");
+  } catch (err) {
+    toast("Telegram: " + err.message, true);
+  }
+}
+
+$("alRefresh").addEventListener("click", loadAlerts);
+$("alSaveSettings").addEventListener("click", saveAlertSettings);
+$("alAdd").addEventListener("click", addAlertRule);
+$("alCheck").addEventListener("click", checkAlertsNow);
+$("alTest").addEventListener("click", testAlertTelegram);
+$("alRulesBody").addEventListener("click", (e) => {
+  const toggle = e.target.closest("[data-al-toggle]");
+  if (toggle) { toggleAlertRule(toggle.dataset.alToggle); return; }
+  const del = e.target.closest("[data-al-del]");
+  if (del) removeAlertRule(del.dataset.alDel);
+});
+
 const TAB_LOADERS = {
   all: load,
   impulse: loadImpulseTabSettings,
@@ -4840,6 +5216,7 @@ const TAB_LOADERS = {
   pump: load,
   poc: () => { loadPocLevels(); loadPocSignals(); switchPocSubTab("all"); },
   watchlist: loadWatchlist,
+  alerts: loadAlerts,
   fast01: loadFast01,
   grid1: loadGrid1,
   tape: loadTape,
