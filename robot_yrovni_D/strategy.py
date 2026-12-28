@@ -734,6 +734,15 @@ class LevelStrategy:
         if cfg.kill_switch_file and Path(cfg.kill_switch_file).exists():
             return "kill_switch", {"file": cfg.kill_switch_file}
 
+        if (
+            cfg.daily_loss_limit > 0
+            and self._stats.total_pnl_usd <= -cfg.daily_loss_limit
+        ):
+            return "daily_loss_limit", {
+                "daily_pnl_usd": round(self._stats.total_pnl_usd, 4),
+                "daily_loss_limit": cfg.daily_loss_limit,
+            }
+
         last_exit = self._last_exit_ts.get(signal.symbol)
         if last_exit is not None and now - last_exit < cfg.cooldown_sec:
             return "cooldown", {

@@ -165,6 +165,16 @@ class TapeConfig(BaseModel):
         default_factory=lambda: _env_float("MAX_DRAWDOWN_PCT", 0.05),
     )
 
+    # --- Защита ---
+    # Файл-переключатель ручной остановки (есть файл — торговля стоп)
+    kill_switch_file: str = Field(
+        default_factory=lambda: os.getenv("KILL_SWITCH", "data/tape.kill")
+    )
+    # Файл блокировки единственного экземпляра
+    lock_file: str = Field(
+        default_factory=lambda: os.getenv("LOCK_FILE", "data/robot_tape.lock")
+    )
+
     # --- Инфраструктура ---
     dry_run: bool = Field(default_factory=lambda: _env_bool("DRY_RUN", True))
     testnet: bool = Field(default_factory=lambda: _env_bool("TESTNET", True))

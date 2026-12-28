@@ -16,6 +16,7 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 from core.bybit_client import BybitClient
 from core.config import Config
+from core.lock import LockError, SingleInstanceLock
 from core.logger import setup_logging
 from core.notifier import Notifier
 from robot_fast01.bot import ScalperBot
@@ -108,7 +109,13 @@ async def _amain() -> None:
 
     runner: asyncio.Task[Any] | None = None
     stopper: asyncio.Task[Any] | None = None
+    lock = SingleInstanceLock(fast.lock_file)
     try:
+        try:
+            lock.acquire()
+        except LockError as exc:
+            logger.error("%s", exc)
+            return
         await bot.resolve_symbols()
         if fast.ws_enabled:
             feed = TickerFeed(_core_config(fast), fast.symbol_list)
@@ -131,6 +138,7 @@ async def _amain() -> None:
         if feed is not None:
             feed.stop()
         client.close()
+        lock.release()
         logger.info("Fast01 stopped")
 
 

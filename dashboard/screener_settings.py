@@ -202,6 +202,27 @@ SCREENER_FIELDS: dict[str, tuple[EnvField, ...]] = {
         ),
         EnvField("GRID_LEVELS", "Уровней сетки на сторону", "int", "3", 1, 10),
         EnvField("TP_OFFSET_PCT", "TP2 ближе к POC (0–1)", "number", "0.01", 0, 0.5),
+        # --- Защита ---
+        EnvField(
+            "KILL_SWITCH",
+            "Kill-switch (файл, пусто = выкл.)",
+            "text",
+            "data/flat.kill",
+        ),
+        EnvField(
+            "DAILY_LOSS_LIMIT",
+            "Дневной лимит убытка ($, 0 = выкл.)",
+            "number",
+            "0",
+            0,
+            1e9,
+        ),
+        EnvField(
+            "LOCK_FILE",
+            "Файл блокировки экземпляра",
+            "text",
+            "data/robot_flat.lock",
+        ),
     ),
     "extremes": (
         *_coins("10000000", "0", TOP10_COINS_STR),
@@ -363,6 +384,11 @@ EXTRA_ENV_DIRS: dict[str, str] = {
     "news": "scanner_news",
     "tape": "robot_tape",
     "algobigg": "scanner_algobigg",
+    "robot_trend": "robot_trend",
+    "robot_zakol": "robot_zakol",
+    "yrovni_robot": "robot_yrovni_D",
+    "robot_impulse": "robot_impulse",
+    "robot_krugloe": "robot_krugloe",
 }
 
 
@@ -473,6 +499,19 @@ SCREENER_FIELDS["fast01"] = (
     EnvField("FUNDING_AWARE", "Не входить перед фандингом", "bool", "true"),
     EnvField("FUNDING_WINDOW_SEC", "Окно фандинга (сек)", "number", "60", 1, 3600),
     EnvField("POLL_SEC", "Интервал опроса (сек)", "number", "5", 1, 60),
+    # --- Защита ---
+    EnvField(
+        "KILL_SWITCH",
+        "Kill-switch (файл, пусто = выкл.)",
+        "text",
+        "data/fast01.kill",
+    ),
+    EnvField(
+        "LOCK_FILE",
+        "Файл блокировки экземпляра",
+        "text",
+        "data/robot_fast01.lock",
+    ),
 )
 
 
@@ -546,6 +585,26 @@ SCREENER_FIELDS["grid1"] = (
         "REGRID_AFTER_HOURS", "Пересобрать сетку через (ч)", "number", "24", 1, 720
     ),
     _pct("REGRID_OUT_PCT", "Уход за диапазон для пересбора (%)", "5", 0.1, 50),
+    EnvField(
+        "DAILY_LOSS_LIMIT",
+        "Дневной лимит убытка ($, 0 = выкл.)",
+        "number",
+        "20",
+        0,
+        1e9,
+    ),
+    EnvField(
+        "KILL_SWITCH",
+        "Kill-switch (файл, пусто = выкл.)",
+        "text",
+        "data/grid1.kill",
+    ),
+    EnvField(
+        "LOCK_FILE",
+        "Файл блокировки экземпляра",
+        "text",
+        "data/robot_grid1.lock",
+    ),
     # --- Скан волатильности (SYMBOL=AUTO) ---
     _pct("MIN_ATR_PCT", "Мин. размах 1m свечи (%)", "0.3", 0, 10),
     _pct("MAX_ATR_PCT", "Макс. размах 1m свечи (%)", "3", 0, 20),
@@ -908,6 +967,19 @@ SCREENER_FIELDS["tape"] = (
     ),
     EnvField("RECV_WINDOW", "RECV_WINDOW (мс)", "int", "10000", 1000, 60000),
     EnvField("TIME_SYNC", "Синхронизация времени", "bool", "true"),
+    # --- Защита ---
+    EnvField(
+        "KILL_SWITCH",
+        "Kill-switch (файл, пусто = выкл.)",
+        "text",
+        "data/tape.kill",
+    ),
+    EnvField(
+        "LOCK_FILE",
+        "Файл блокировки экземпляра",
+        "text",
+        "data/robot_tape.lock",
+    ),
 )
 
 
@@ -1010,6 +1082,138 @@ SCREENER_FIELDS["algobigg"] = (
     EnvField("TIME_SYNC", "Синхронизация времени", "bool", "true"),
     EnvField("KLINE_LIMIT", "Свечей 1m для расчёта", "int", "30", 5, 1000),
     EnvField("REQUEST_TIMEOUT_SEC", "Таймаут запроса (сек)", "number", "5", 1, 120),
+)
+
+
+_PROTECTION_NOTE = (
+    "Поля защиты пишутся в .env робота и применяются после перезапуска. "
+    "Kill-switch — файл-флаг: есть файл — новые входы запрещены; "
+    "дневной лимит в $ (0 = выкл.), лимит сбрасывается по UTC."
+)
+
+SCREENER_FIELDS["robot_trend"] = (
+    EnvField(
+        "KILL_SWITCH",
+        "Kill-switch (файл, пусто = выкл.)",
+        "text",
+        "data/trend.kill",
+    ),
+    EnvField(
+        "DAILY_LOSS_LIMIT",
+        "Дневной лимит убытка ($, 0 = выкл.)",
+        "number",
+        "10",
+        0,
+        1e9,
+    ),
+    EnvField(
+        "LOCK_FILE",
+        "Файл блокировки экземпляра",
+        "text",
+        "data/robot_trend.lock",
+    ),
+)
+
+SCREENER_FIELDS["robot_zakol"] = (
+    EnvField(
+        "KILL_SWITCH",
+        "Kill-switch (файл, пусто = выкл.)",
+        "text",
+        "data/zakol.kill",
+    ),
+    EnvField(
+        "DAILY_LOSS_LIMIT",
+        "Дневной лимит убытка ($, 0 = выкл.)",
+        "number",
+        "0",
+        0,
+        1e9,
+    ),
+    EnvField(
+        "LOCK_FILE",
+        "Файл блокировки экземпляра",
+        "text",
+        "data/robot_zakol.lock",
+    ),
+)
+
+SCREENER_FIELDS["yrovni_robot"] = (
+    EnvField(
+        "KILL_SWITCH",
+        "Kill-switch (файл, пусто = выкл.)",
+        "text",
+        "data/robot_yrovni_D.kill",
+    ),
+    EnvField(
+        "DAILY_LOSS_LIMIT",
+        "Дневной лимит убытка ($, 0 = выкл.)",
+        "number",
+        "20",
+        0,
+        1e9,
+    ),
+    EnvField(
+        "LOCK_FILE",
+        "Файл блокировки экземпляра",
+        "text",
+        "data/robot_yrovni_D.lock",
+    ),
+)
+
+SCREENER_FIELDS["robot_impulse"] = (
+    EnvField(
+        "KILL_SWITCH",
+        "Kill-switch (файл, пусто = выкл.)",
+        "text",
+        "data/robot_impulse.kill",
+    ),
+    EnvField(
+        "DAILY_LOSS_LIMIT",
+        "Дневной лимит убытка ($, 0 = выкл.)",
+        "number",
+        "20",
+        0,
+        1e9,
+    ),
+    EnvField(
+        "LOCK_FILE",
+        "Файл блокировки экземпляра",
+        "text",
+        "data/robot_impulse.lock",
+    ),
+)
+
+SCREENER_FIELDS["robot_krugloe"] = (
+    EnvField(
+        "KILL_SWITCH",
+        "Kill-switch (файл, пусто = выкл.)",
+        "text",
+        "data/robot_krugloe.kill",
+    ),
+    EnvField(
+        "DAILY_LOSS_LIMIT",
+        "Дневной лимит убытка ($, 0 = выкл.)",
+        "number",
+        "20",
+        0,
+        1e9,
+    ),
+    EnvField(
+        "LOCK_FILE",
+        "Файл блокировки экземпляра",
+        "text",
+        "data/robot_krugloe.lock",
+    ),
+)
+
+SCREENER_NOTES.update(
+    {
+        "robot_trend": _PROTECTION_NOTE,
+        "robot_zakol": _PROTECTION_NOTE,
+        "yrovni_robot": _PROTECTION_NOTE,
+        "robot_impulse": _PROTECTION_NOTE,
+        "robot_krugloe": _PROTECTION_NOTE,
+    }
 )
 
 

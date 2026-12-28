@@ -13,6 +13,7 @@ import time
 import uuid
 from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -692,6 +693,9 @@ class ScalperBot:
 
     def _guards_block(self, now: float) -> bool:
         """Проверить дневные лимиты. True — торговать нельзя."""
+        if self.cfg.kill_switch_file and Path(self.cfg.kill_switch_file).exists():
+            self._halt("kill_switch")
+            return True
         base = self._state.equity_peak or self.cfg.deposit_usd
         loss_limit = base * self.cfg.daily_loss_pct
         if self._state.daily_pnl <= -loss_limit:

@@ -77,6 +77,9 @@ class GridBot:
         self._position_since: float | None = None
         self._seq = 0
         self._filters: Any = None
+        self._day = self._utc_day(time.time())
+        self._day_pnl = 0.0
+        self._daily_halted = False
 
     # ---------------------------- Свойства ----------------------------
 
@@ -111,6 +114,78 @@ class GridBot:
     def stop(self) -> None:
         """Мягкая остановка цикла."""
         self._stop = True
+
+    @staticmethod
+    def _utc_day(ts: float) -> str:
+        """Дата UTC в формате YYYY-MM-DD (сброс дневного лимита)."""
+        return datetime.fromtimestamp(ts, tz=UTC).strftime("%Y-%m-%d")
+
+    def _kill_switch_active(self) -> bool:
+        """Есть ли файл ручной остановки."""
+        return (
+            bool(self.cfg.kill_switch_file)
+            and Path(
+                self.cfg.kill_switch_file,
+            ).exists()
+        )
+
+    async def _notify(self, text: str) -> None:
+        """Телеграм-уведомление (если настроено); ошибки не роняют бота."""
+        if self.notifier is None:
+            return
+        try:
+            await self.notifier.notify(text)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("GRID1: уведомление не отправлено: %s", exc)
+
+    def _load_daily(self) -> None:
+        """Восстановить дневной PnL из state-файла (если тот же день UTC)."""
+        try:
+            raw = json.loads(self._state_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if not isinstance(raw, dict) or str(raw.get("day") or "") != self._day:
+            return
+        try:
+            self._day_pnl = float(raw.get("daily_pnl") or 0.0)
+        except (TypeError, ValueError):
+            self._day_pnl = 0.0
+        self._daily_halted = bool(raw.get("daily_halted") or False)
+
+    def _roll_day(self) -> bool:
+        """Смена суток UTC: сбросить дневной PnL и флаг стопа."""
+        today = self._utc_day(time.time())
+        if today == self._day:
+            return False
+        self._day = today
+        self._day_pnl = 0.0
+        self._daily_halted = False
+        self._log("DAY_RESET", day=today)
+        return True
+
+    async def _check_daily_loss(self) -> bool:
+        """Дневной лимит убытка достигнут? True — новые входы запрещены."""
+        limit = self.cfg.daily_loss_limit
+        if limit <= 0 or self._day_pnl > -limit:
+            return False
+        if not self._daily_halted:
+            self._daily_halted = True
+            self._log(
+                "DAILY_LOSS_LIMIT",
+                daily_pnl=round(self._day_pnl, 6),
+                limit=limit,
+            )
+            logger.warning(
+                "GRID1 %s дневной стоп: %.4f <= -%.4f",
+                self._symbol,
+                self._day_pnl,
+                limit,
+            )
+            await self._notify(
+                f"GRID1 {self._symbol}: дневной стоп "
+                f"{self._day_pnl:+.3f}$ (лимит -{limit:g}$)",
+            )
+        return True
 
     # ---------------------------- Журнал ----------------------------
 
@@ -160,7 +235,14 @@ class GridBot:
                 "WARNING",
                 message="шаг сетки меньше TAKE_PROFIT_PCT — прибыль уровня ниже цели",
             )
-        await self.place_initial_orders()
+        self._load_daily()
+        if self._kill_switch_active():
+            self._log("KILL_SWITCH", file=self.cfg.kill_switch_file)
+        elif await self._check_daily_loss():
+            # Дневной лимит уже исчерпан до старта — сетку не выставляем.
+            pass
+        else:
+            await self.place_initial_orders()
 
     async def _resolve_symbol(self) -> str:
         """Символ из конфига или выбор сканом волатильности."""
@@ -241,6 +323,11 @@ class GridBot:
         key = (side, level_idx)
         if self._halted or key in self._orders:
             return
+        if self._kill_switch_active():
+            return
+        if await self._check_daily_loss():
+            await self._cancel_all()
+            return
         qty = await self._qty_for(price)
         if qty <= 0:
             self._log("ERROR", message=f"нулевой объём {side} {price:.6g}")
@@ -318,12 +405,14 @@ class GridBot:
             return
         filled_qty = order.qty if qty is None else qty
         avg_before = self._ledger.avg_price
+        realized_before = self._ledger.realized_usd
         result = self._ledger.apply_fill(
             order.side,
             filled_qty,
             price,
             self.cfg.fee_pct,
         )
+        self._day_pnl += self._ledger.realized_usd - realized_before
         fields: dict[str, Any] = {
             "side": order.side,
             "price": round(price, 8),
@@ -416,6 +505,7 @@ class GridBot:
                         message=f"закрытие по рынку не удалось: {exc}",
                     )
                     return 0.0
+            realized_before = self._ledger.realized_usd
             result = self._ledger.apply_fill(
                 side,
                 qty,
@@ -423,6 +513,7 @@ class GridBot:
                 self.cfg.fee_pct,
             )
             realized = result.realized_usd
+            self._day_pnl += self._ledger.realized_usd - realized_before
             self._position_since = None
             self._log(
                 "POSITION_CLOSED",
@@ -573,16 +664,28 @@ class GridBot:
         price = await self._last_price()
         self._price = price
         now = time.time()
+        day_reset = self._roll_day()
 
+        if self._kill_switch_active():
+            self._log("KILL_SWITCH", file=self.cfg.kill_switch_file)
+            await self.close_all("kill_switch", halt=True, price=price)
+            return
         if await self._check_stop(price):
             return
         await self._check_control()
-        if self.cfg.dry_run:
-            await self._simulate(price)
-        else:
-            await self._reconcile()
+        daily_blocked = await self._check_daily_loss()
+        if daily_blocked:
+            await self._cancel_all()
+        elif day_reset and self._ledger.qty == 0 and not self._orders:
+            await self.place_initial_orders()
+        if not daily_blocked:
+            if self.cfg.dry_run:
+                await self._simulate(price)
+            else:
+                await self._reconcile()
         await self._check_max_hold(price, now)
-        await self._check_regrid(price, now)
+        if not daily_blocked:
+            await self._check_regrid(price, now)
         await self._save_state()
 
     async def _simulate(self, price: float) -> None:
@@ -653,6 +756,10 @@ class GridBot:
             "close_on_switch": self.cfg.close_on_switch,
             "dry_run": self.cfg.dry_run,
             "halted": self._halted,
+            "day": self._day,
+            "daily_pnl": round(self._day_pnl, 6),
+            "daily_halted": self._daily_halted,
+            "daily_loss_limit": self.cfg.daily_loss_limit,
             "pending": pending,
             "ledger": asdict(self._ledger),
             "stats": {"round_trips": self._round_trips},

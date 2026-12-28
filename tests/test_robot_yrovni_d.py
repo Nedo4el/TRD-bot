@@ -577,6 +577,20 @@ def test_low_confidence_skips_signal(tmp_path: Path) -> None:
     assert broker.limits == {}
 
 
+def test_daily_loss_limit_skips_signal(tmp_path: Path) -> None:
+    """Дневной убыток достиг лимита → SIGNAL_SKIPPED daily_loss_limit."""
+    broker = FakeBroker()
+    strategy = make_strategy(broker, tmp_path, Clock(), daily_loss_limit=20.0)
+    strategy._stats.total_pnl_usd = -20.0
+
+    orders = run(strategy.on_poc_signal(make_signal()))
+
+    assert orders == []
+    skipped = [e for e in events(tmp_path) if e["action"] == "SIGNAL_SKIPPED"]
+    assert skipped and skipped[-1]["reason"] == "daily_loss_limit"
+    assert broker.limits == {}
+
+
 # --------------------------- дополнительные проверки ------------------------
 
 

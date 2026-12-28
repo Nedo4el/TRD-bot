@@ -255,6 +255,60 @@ def test_stop_loss_closes_and_halts(tmp_path: Path) -> None:
     assert bot.pending == []
 
 
+def test_kill_switch_closes_and_halts(tmp_path: Path) -> None:
+    """Kill-switch: старт без ордеров, а на тике закрывает всё и стоп."""
+    kill = tmp_path / "grid1.kill"
+    kill.write_text("1", encoding="utf-8")
+    bot = _bot(tmp_path, kill_switch_file=str(kill))
+    asyncio.run(bot.prepare())
+    assert bot.pending == []
+
+    # Позиция открыта — kill-switch закрывает её и останавливает цикл.
+    kill.unlink()
+    bot = _bot(tmp_path, kill_switch_file=str(kill))
+    asyncio.run(bot.prepare())
+    asyncio.run(bot._simulate(41.0))
+    assert bot.ledger.qty > 0
+    kill.write_text("1", encoding="utf-8")
+    asyncio.run(bot._tick())
+
+    assert bot.halted is True
+    assert bot.ledger.qty == 0.0
+    events = [
+        line
+        for line in (tmp_path / "events.jsonl").read_text("utf-8").splitlines()
+        if '"KILL_SWITCH"' in line
+    ]
+    assert events
+
+
+def test_daily_loss_limit_blocks_entries(tmp_path: Path) -> None:
+    """Дневной лимит отменяет ордера и не даёт новых входов."""
+    bot = _bot(tmp_path, daily_loss_limit=20.0)
+    asyncio.run(bot.prepare())
+    assert bot.pending
+
+    bot._day_pnl = -20.0
+    asyncio.run(bot._tick())
+
+    assert bot.pending == []
+    assert bot._daily_halted is True
+    assert bot.halted is False  # робот жив, запрещены только входы
+    asyncio.run(bot.place_initial_orders())
+    assert bot.pending == []
+    state = bot.state_dict()
+    assert state["daily_halted"] is True
+    assert state["daily_pnl"] == pytest.approx(-20.0)
+
+    # Новые сутки UTC снимают блокировку и заново выставляют сетку.
+    bot._day = "1999-01-01"
+    asyncio.run(bot._tick())
+    assert bot._day != "1999-01-01"
+    assert bot._day_pnl == 0.0
+    assert bot._daily_halted is False
+    assert bot.pending
+
+
 def test_state_snapshot(tmp_path: Path) -> None:
     bot = _bot(tmp_path)
     asyncio.run(bot.prepare())

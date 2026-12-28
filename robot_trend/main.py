@@ -12,6 +12,7 @@ from typing import Any
 
 from core.bybit_client import BybitClient, probe_api_limit
 from core.config import Config
+from core.lock import LockError, SingleInstanceLock
 from core.logger import setup_logging
 from core.notifier import Notifier
 from robot_trend.config import TrendConfig, load_config
@@ -99,8 +100,14 @@ async def _amain() -> None:
     flow: OrderFlow | None = None
     runner: asyncio.Task[Any] | None = None
     stopper: asyncio.Task[Any] | None = None
+    lock = SingleInstanceLock(trend.lock_file)
 
     try:
+        try:
+            lock.acquire()
+        except LockError as exc:
+            logger.error("%s", exc)
+            return
         jitter = random.uniform(0.0, STARTUP_JITTER_SEC)
         if jitter > 0:
             logger.info(
@@ -177,6 +184,7 @@ async def _amain() -> None:
         feed.stop()
         client.close()
         await store.save()
+        lock.release()
         logger.info("robot_trend stopped")
 
 

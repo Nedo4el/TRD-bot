@@ -1733,6 +1733,19 @@
         <button class="primary" id="robotRefresh">Обновить статус</button>
         <button id="robotStopAll" class="stop-all-btn">⏹ Остановить все</button>
       </div>
+      <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+        <span class="muted" style="font-size: 12px;">⚙ Защита (kill-switch / дневной стоп / блокировка):</span>
+        <button data-settings="robot_trend">Тренд</button>
+        <button data-settings="robot_zakol">Закол</button>
+        <button data-settings="yrovni_robot">Уровни POC</button>
+        <button data-settings="robot_impulse">Импульс</button>
+        <button data-settings="robot_krugloe">Круглое</button>
+      </div>
+      <div class="settings-panel env-panel" data-env-panel="robot_trend"></div>
+      <div class="settings-panel env-panel" data-env-panel="robot_zakol"></div>
+      <div class="settings-panel env-panel" data-env-panel="yrovni_robot"></div>
+      <div class="settings-panel env-panel" data-env-panel="robot_impulse"></div>
+      <div class="settings-panel env-panel" data-env-panel="robot_krugloe"></div>
       <div class="table-wrap">
         <table class="robots-table">
           <thead>
@@ -2730,6 +2743,11 @@ const SCREENER_TITLES = {
   news: "NewsScanner",
   algobigg: "AlgoBiggScanner",
   tape: "TapeScalper",
+  robot_trend: "Защита Robot Trend",
+  robot_zakol: "Защита Robot Zakol",
+  yrovni_robot: "Защита Robot Yrovni D",
+  robot_impulse: "Защита Robot Impulse",
+  robot_krugloe: "Защита Robot Krugloe",
 };
 
 function envFieldHtml(field) {

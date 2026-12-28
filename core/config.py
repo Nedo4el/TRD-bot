@@ -144,6 +144,20 @@ class Config:
         default_factory=lambda: os.getenv("STATE_FILE", "data/state.json"),
     )
 
+    # --- Защита ---
+    # Файл ручной остановки: есть файл — новые входы запрещены
+    kill_switch_file: str = field(
+        default_factory=lambda: os.getenv("KILL_SWITCH", ""),
+    )
+    # Файл блокировки единственного экземпляра робота
+    lock_file: str = field(
+        default_factory=lambda: os.getenv("LOCK_FILE", ""),
+    )
+    # Дневной лимит убытка в USD (0 = выключено)
+    daily_loss_limit: float = field(
+        default_factory=lambda: get_env_float("DAILY_LOSS_LIMIT", 0.0),
+    )
+
     # --- Инфраструктура ---
     # Папки для логов и данных (создаются при первом использовании)
     logs_dir: Path = field(default_factory=lambda: PROJECT_ROOT / "logs")

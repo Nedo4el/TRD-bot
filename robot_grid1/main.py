@@ -16,6 +16,7 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 from core.bybit_client import BybitClient
 from core.config import Config
+from core.lock import LockError, SingleInstanceLock
 from core.logger import setup_logging
 from core.notifier import Notifier
 from robot_grid1.bot import GridBot
@@ -92,7 +93,13 @@ async def _amain() -> None:
 
     runner: asyncio.Task[Any] | None = None
     stopper: asyncio.Task[Any] | None = None
+    lock = SingleInstanceLock(grid.lock_file)
     try:
+        try:
+            lock.acquire()
+        except LockError as exc:
+            logger.error("%s", exc)
+            return
         runner = asyncio.create_task(bot.run())
         stopper = asyncio.create_task(stop_event.wait())
         await asyncio.wait({runner, stopper}, return_when=asyncio.FIRST_COMPLETED)
@@ -107,6 +114,7 @@ async def _amain() -> None:
         if runner is not None and not runner.done():
             await _drain(runner)
         client.close()
+        lock.release()
         logger.info("GRID1 stopped")
 
 

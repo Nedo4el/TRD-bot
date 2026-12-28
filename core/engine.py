@@ -13,6 +13,9 @@
 from __future__ import annotations
 
 import asyncio
+import time
+from datetime import UTC, datetime
+from pathlib import Path
 
 from core.bybit_client import BybitClient
 from core.config import Config
@@ -44,6 +47,32 @@ class TradingBot:
         self.state = StateStore(config.state_path)
         self.metrics = Metrics()
         self._consecutive_errors = 0
+        self._day = self._utc_day(time.time())
+        self._day_start_pnl = 0.0
+        self._last_guard: str | None = None
+
+    @staticmethod
+    def _utc_day(ts: float) -> str:
+        """Дата UTC для сброса дневного лимита убытка."""
+        return datetime.fromtimestamp(ts, tz=UTC).strftime("%Y-%m-%d")
+
+    def _roll_day(self, now: float) -> None:
+        """Сменить сутки UTC — зафиксировать PnL на начало дня."""
+        today = self._utc_day(now)
+        if today != self._day:
+            self._day = today
+            self._day_start_pnl = self.metrics.total_pnl
+
+    def _guard_reason(self, now: float) -> str | None:
+        """Причина запрета новых входов (kill-switch / дневной стоп)."""
+        self._roll_day(now)
+        kill_file = self.config.kill_switch_file
+        if kill_file and Path(kill_file).exists():
+            return "kill_switch"
+        limit = self.config.daily_loss_limit
+        if limit > 0 and self.metrics.total_pnl - self._day_start_pnl <= -limit:
+            return "daily_loss"
+        return None
 
     # ======================= Вспомогательные шаги =======================
 
@@ -296,10 +325,19 @@ class TradingBot:
                 logger.debug("Сигнал: %s (%s)", signal.action, signal.reason)
 
                 stored = self.state.get_position(self.config.symbol)
+                guard = self._guard_reason(time.time())
+                if guard != self._last_guard:
+                    if guard:
+                        logger.warning("Новые входы запрещены: %s", guard)
+                    else:
+                        logger.info("Ограничения сняты — торговля возобновлена")
+                    self._last_guard = guard
 
                 if stored is None:
                     # --- Нет позиции: ждём сигнал на вход ---
-                    if signal.action == "buy":
+                    if guard:
+                        logger.debug("Вход пропущен (%s): %s", guard, signal.reason)
+                    elif signal.action == "buy":
                         await self._open_position("Buy", price, signal)
                     elif signal.action == "sell" and self.config.category != "spot":
                         # Короткая позиция возможна только на фьючерсах

@@ -128,6 +128,20 @@ class GridConfig(BaseModel):
         default_factory=lambda: _env_int("SCAN_RANGE_CANDLES", 10),
     )
 
+    # --- Защита ---
+    # Дневной лимит убытка в USD (20 = -$20 за сутки UTC, 0 = выключено)
+    daily_loss_limit: float = Field(
+        default_factory=lambda: _env_float("DAILY_LOSS_LIMIT", 20.0),
+    )
+    # Файл-переключатель ручной остановки (есть файл — закрыть всё и стоп)
+    kill_switch_file: str = Field(
+        default_factory=lambda: os.getenv("KILL_SWITCH", "data/grid1.kill"),
+    )
+    # Файл блокировки единственного экземпляра
+    lock_file: str = Field(
+        default_factory=lambda: os.getenv("LOCK_FILE", "data/robot_grid1.lock"),
+    )
+
     # --- Инфраструктура ---
     poll_sec: float = Field(default_factory=lambda: _env_float("POLL_SEC", 5.0))
     requests_per_second: int = Field(
@@ -210,6 +224,13 @@ class GridConfig(BaseModel):
     def _poll_positive(cls, value: float) -> float:
         if value <= 0:
             raise ValueError("POLL_SEC должен быть > 0")
+        return value
+
+    @field_validator("daily_loss_limit")
+    @classmethod
+    def _daily_limit_non_negative(cls, value: float) -> float:
+        if value < 0:
+            raise ValueError("DAILY_LOSS_LIMIT не может быть < 0")
         return value
 
     @model_validator(mode="after")

@@ -119,6 +119,10 @@ class TrendConfig(BaseModel):
     kill_switch_file: str = Field(
         default_factory=lambda: os.getenv("KILL_SWITCH", "data/trend.kill")
     )
+    # --- Защита от двойного запуска ---
+    lock_file: str = Field(
+        default_factory=lambda: os.getenv("LOCK_FILE", "data/robot_trend.lock")
+    )
     # --- Идемпотентность ордеров: префикс orderLinkId (Bybit: макс. 36 симв.) ---
     order_link_prefix: str = Field(
         default_factory=lambda: os.getenv("ORDER_LINK_ID_PREFIX", "tr-")

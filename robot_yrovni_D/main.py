@@ -32,6 +32,7 @@ from aiohttp import ClientSession, ClientTimeout, web
 
 from core.bybit_client import BybitClient
 from core.config import Config, load_bot_env
+from core.lock import LockError, SingleInstanceLock
 from core.logger import get_logger, setup_logging
 from robot_yrovni_D.broker import Broker, BybitBroker, OpenOrder
 from robot_yrovni_D.config import (
@@ -775,10 +776,18 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--once требует --signal-file")
         return asyncio.run(run_once(config, args.signal_file))
 
+    lock = SingleInstanceLock(config.lock_file)
     try:
+        try:
+            lock.acquire()
+        except LockError as exc:
+            logger.error("%s", exc)
+            return 0
         asyncio.run(run(config))
     except KeyboardInterrupt:
         logger.info("robot_yrovni_D остановлен")
+    finally:
+        lock.release()
     return 0
 
 

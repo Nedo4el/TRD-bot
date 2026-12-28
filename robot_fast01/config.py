@@ -177,6 +177,16 @@ class Fast01Config(BaseModel):
     ws_enabled: bool = Field(default_factory=lambda: _env_bool("WS_ENABLED", True))
     ws_stale_sec: float = Field(default_factory=lambda: _env_float("WS_STALE_SEC", 3.0))
 
+    # --- Защита ---
+    # Файл-переключатель ручной остановки (есть файл — торговля стоп)
+    kill_switch_file: str = Field(
+        default_factory=lambda: os.getenv("KILL_SWITCH", "data/fast01.kill")
+    )
+    # Файл блокировки единственного экземпляра
+    lock_file: str = Field(
+        default_factory=lambda: os.getenv("LOCK_FILE", "data/robot_fast01.lock")
+    )
+
     # --- Инфраструктура ---
     poll_sec: float = Field(default_factory=lambda: _env_float("POLL_SEC", 5.0))
     recv_window: int = Field(default_factory=lambda: _env_int("RECV_WINDOW", 10000))

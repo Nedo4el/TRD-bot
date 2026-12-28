@@ -16,6 +16,7 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 from core.bybit_client import BybitClient
 from core.config import Config
+from core.lock import LockError, SingleInstanceLock
 from core.logger import setup_logging
 from core.notifier import Notifier
 from robot_tape.bot import TapeScalper
@@ -107,7 +108,13 @@ async def _amain() -> None:
 
     runner: asyncio.Task[Any] | None = None
     stopper: asyncio.Task[Any] | None = None
+    lock = SingleInstanceLock(tape.lock_file)
     try:
+        try:
+            lock.acquire()
+        except LockError as exc:
+            logger.error("%s", exc)
+            return
         await _prepare_exchange(client, tape)
         runner = asyncio.create_task(bot.run())
         stopper = asyncio.create_task(stop_event.wait())
@@ -123,6 +130,7 @@ async def _amain() -> None:
         if runner is not None and not runner.done():
             await _drain(runner)
         client.close()
+        lock.release()
         logger.info("TapeScalper stopped")
 
 

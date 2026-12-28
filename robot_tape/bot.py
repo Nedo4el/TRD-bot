@@ -780,6 +780,9 @@ class TapeScalper:
 
     def _guards_block(self, now: float) -> bool:
         """Проверить дневные лимиты. True — торговать нельзя."""
+        if self.cfg.kill_switch_file and Path(self.cfg.kill_switch_file).exists():
+            self._halt("kill_switch")
+            return True
         if self._state.trades_today >= self.cfg.max_trades_per_day:
             self._halt("max_trades")
             return True

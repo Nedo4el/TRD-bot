@@ -249,6 +249,17 @@ class LevelConfig(BaseModel):
             "data/robot_yrovni_D.kill",
         ),
     )
+    # Дневной лимит убытка в USD (20 = -$20 за сутки UTC, 0 = выключено)
+    daily_loss_limit: float = Field(
+        default_factory=lambda: _env_float("DAILY_LOSS_LIMIT", 20.0),
+    )
+    # Файл блокировки единственного экземпляра
+    lock_file: str = Field(
+        default_factory=lambda: os.getenv(
+            "LOCK_FILE",
+            "data/robot_yrovni_D.lock",
+        ),
+    )
     processed_file: str = Field(
         default_factory=lambda: os.getenv(
             "PROCESSED_FILE",
@@ -358,6 +369,13 @@ class LevelConfig(BaseModel):
     def _max_concurrent_positive(cls, value: int) -> int:
         if value < 1:
             raise ValueError("MAX_CONCURRENT должен быть >= 1")
+        return value
+
+    @field_validator("daily_loss_limit")
+    @classmethod
+    def _daily_limit_non_negative(cls, value: float) -> float:
+        if value < 0:
+            raise ValueError("DAILY_LOSS_LIMIT не может быть < 0")
         return value
 
     @field_validator("log_keep_days")

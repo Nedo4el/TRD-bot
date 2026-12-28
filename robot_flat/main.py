@@ -17,6 +17,7 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 from core.bybit_client import BybitClient
 from core.config import Config
+from core.lock import LockError, SingleInstanceLock
 from core.logger import setup_logging
 from core.notifier import Notifier
 from robot_flat.config import FlatConfig, load_config
@@ -101,8 +102,14 @@ async def _amain() -> None:
     flow: OrderFlow | None = None
     runner: asyncio.Task[Any] | None = None
     stopper: asyncio.Task[Any] | None = None
+    lock = SingleInstanceLock(flat.lock_file)
 
     try:
+        try:
+            lock.acquire()
+        except LockError as exc:
+            logger.error("%s", exc)
+            return
         if flat.time_sync:
             # TIME_SYNC: сверка часов с биржей, лечение retCode 10002
             await client.sync_time()
@@ -169,6 +176,7 @@ async def _amain() -> None:
         feed.stop()
         client.close()
         await store.save()
+        lock.release()
         logger.info("robot_flat stopped")
 
 

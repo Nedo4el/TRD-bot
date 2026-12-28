@@ -11,6 +11,7 @@ from typing import Any
 
 from core.bybit_client import BybitClient
 from core.config import Config
+from core.lock import LockError, SingleInstanceLock
 from core.logger import setup_logging
 from core.notifier import Notifier
 from robot_zakol.config import ZakolConfig, load_config
@@ -108,8 +109,14 @@ async def _amain() -> None:
     cycle: OrderCycle | None = None
     runner: asyncio.Task[Any] | None = None
     stopper: asyncio.Task[Any] | None = None
+    lock = SingleInstanceLock(zakol.lock_file)
 
     try:
+        try:
+            lock.acquire()
+        except LockError as exc:
+            logger.error("%s", exc)
+            return
         if zakol.time_sync:
             # TIME_SYNC: сверка часов с биржей, лечение retCode 10002
             await client.sync_time()
@@ -177,6 +184,7 @@ async def _amain() -> None:
         feed.stop()
         client.close()
         await store.save()
+        lock.release()
         logger.info("robot_zakol stopped")
 
 
